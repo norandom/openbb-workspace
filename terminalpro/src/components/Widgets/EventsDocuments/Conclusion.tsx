@@ -1,3 +1,4 @@
+import { formatVariance } from "~/lib/eventsDocuments/variance";
 import type { CheckedReport } from "~/lib/eventsDocuments/useVariance";
 import { useId } from "react";
 import { deriveConclusion, type ConclusionInput } from "~/lib/eventsDocuments/conclusion";
@@ -92,7 +93,7 @@ function Assessment({ report }: { report?: CheckedReport }) {
     {(["eps", "revenue"] as const).map((metric) => {
       const result = report.run!.results[metric];
       const label = metric === "eps" ? "EPS" : "Revenue";
-      return <p key={metric}>{label} · {result.value ? result.outcome + " · " + result.value + " " +
+      return <p key={metric}>{label} · {result.value ? result.outcome + " · " + formatVariance(result.value) + " " +
         (metric === "eps" ? "in source currency per share" : "in source monetary units") : "Withheld · " + result.reason}</p>;
     })}
   </div>;

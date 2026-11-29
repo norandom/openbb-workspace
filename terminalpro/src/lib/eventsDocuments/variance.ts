@@ -30,6 +30,12 @@ const runSchema = z.object({
   verification: z.array(z.object({ output_id: z.string(), status: z.string(), reference_version: z.string(), explanation: z.string() })),
 });
 
+export function formatVariance(value: string) {
+  const [whole, fraction] = value.split(".");
+  const grouped = whole.replace(/(\d)(?=(\d{3})+$)/g, "$1,");
+  return fraction === undefined ? grouped : grouped + "." + fraction;
+}
+
 export type Finding = { value?: string; outcome?: string; reason?: string; formula?: string; reference?: string };
 export type VarianceRun = { id: string; results: Record<ChartMeasure, Finding> };
 type Run = z.infer<typeof runSchema>;

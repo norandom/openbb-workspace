@@ -2,7 +2,7 @@ import type { EChartsOption } from "echarts";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
 import type { useVariance } from "~/lib/eventsDocuments/useVariance";
-import type { Finding } from "~/lib/eventsDocuments/variance";
+import { formatVariance, type Finding } from "~/lib/eventsDocuments/variance";
 import type { CalendarField } from "~/lib/eventsDocuments/evidence";
 import type { CalendarProjection, CalendarRow } from "~/lib/eventsDocuments/calendar";
 import type { ControlsProps, EventsDocumentsSnapshot } from "~/lib/eventsDocuments/controller";
@@ -93,7 +93,7 @@ function chartOptions(row: CalendarRow, measure: ChartMeasure, display: ChartDis
     tooltip: { trigger: "item", renderMode: "richText", confine: true },
     grid: { containLabel: true, left: 8, right: 12, top: 30, bottom: 8 },
     xAxis: { type: "category", data: ["Actual", "Estimate"], boundaryGap: true, axisLabel: { color } },
-    yAxis: { type: "value", name: unit, axisLabel: { color, formatter: (value: number) => chartNumber.format(value) }, splitLine: { lineStyle: { color: gridColor } } },
+    yAxis: { type: "value", name: unit, nameTextStyle: { align: "left" }, axisLabel: { color, formatter: (value: number) => chartNumber.format(value) }, splitLine: { lineStyle: { color: gridColor } } },
     // Keep a reported zero visible at the baseline; missing fields have no data item.
     series: [display === "bar"
       ? { type: "bar", data, encode: { x: 0, y: 1 }, barMaxWidth: 48, barMinHeight: 2 }
@@ -189,7 +189,7 @@ function Variance({ row, measure, finding, message }: { row: CalendarRow; measur
   if (!finding?.value) return <p>Variance withheld · {finding?.reason ?? message}</p>;
   const [actual, estimate] = measures[measure].fields;
   return <div className="rounded border-l-2 border-ds-border px-3 py-1">
-    <p className="font-semibold">{finding.outcome} · {finding.value}</p>
+    <p className="font-semibold">{finding.outcome} · {formatVariance(finding.value)}</p>
     <p className="text-ds-text-caption">Actual {row.fields[actual].mark?.exactText} − FMP estimate {row.fields[estimate].mark?.exactText} = {finding.value}
       {" · "}{units(row.fields[actual])}</p>
     <details><summary className="cursor-pointer">Model calculation and independent check</summary>
