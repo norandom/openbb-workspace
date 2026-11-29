@@ -97,9 +97,10 @@ export function Conclusion({ snapshot }: { snapshot: EventsDocumentsSnapshot }) 
         <strong>{status}</strong> · {usableCount} of 4 FMP inputs have usable evidence.
       </p>
       <p>Results share the selected company context. Each input covers its own effective query.</p>
+      <details><summary className="cursor-pointer">Inspect evidence by source</summary>
       <ul className="space-y-3">
         {(Object.keys(titles) as Slot[]).map((slot) => <InputSummary key={slot} input={inputs[slot]} slot={slot} />)}
-      </ul>
+      </ul></details>
     </section>
   );
 }

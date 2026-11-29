@@ -1,6 +1,7 @@
 import type { EChartsOption } from "echarts";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
+import { earningsVariance } from "~/lib/eventsDocuments/variance";
 import type { CalendarField } from "~/lib/eventsDocuments/evidence";
 import type { CalendarProjection, CalendarRow } from "~/lib/eventsDocuments/calendar";
 import type { ControlsProps, EventsDocumentsSnapshot } from "~/lib/eventsDocuments/controller";
@@ -21,6 +22,8 @@ const measures = {
   eps: { title: "EPS", unit: "EPS per share", fields: ["eps_actual", "eps_consensus"] },
   revenue: { title: "Revenue", unit: "Revenue (monetary amount)", fields: ["revenue_actual", "revenue_consensus"] },
 } as const;
+
+const chartNumber = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 2 });
 
 const labels: Record<CalendarField, string> = {
   eps_actual: "Actual EPS", eps_consensus: "Estimated EPS",
@@ -88,7 +91,7 @@ function chartOptions(row: CalendarRow, measure: ChartMeasure, display: ChartDis
     tooltip: { trigger: "item", renderMode: "richText", confine: true },
     grid: { containLabel: true, left: 8, right: 12, top: 30, bottom: 8 },
     xAxis: { type: "category", data: ["Actual", "Estimate"], boundaryGap: true, axisLabel: { color } },
-    yAxis: { type: "value", name: unit, axisLabel: { color }, splitLine: { lineStyle: { color: gridColor } } },
+    yAxis: { type: "value", name: unit, axisLabel: { color, formatter: (value: number) => chartNumber.format(value) }, splitLine: { lineStyle: { color: gridColor } } },
     // Keep a reported zero visible at the baseline; missing fields have no data item.
     series: [display === "bar"
       ? { type: "bar", data, encode: { x: 0, y: 1 }, barMaxWidth: 48, barMinHeight: 2 }
@@ -127,16 +130,18 @@ function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
   return (
     <article aria-labelledby={headingId} className="space-y-2 rounded border border-ds-border p-3">
       <h3 id={headingId} className="body-sm-semibold">{rowTitle(row)}</h3>
+      <details><summary className="cursor-pointer">Report metadata</summary>
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
         <dt>Last updated</dt><dd>{row.lastUpdated ?? "Unknown"}</dd>
         <dt>Fiscal period</dt><dd>{row.fiscalPeriod === "unknown" ? "Unknown" : row.fiscalPeriod}</dd>
         <dt>Source timezone</dt><dd>{row.timezone === "unknown" ? "Unknown" : row.timezone}</dd>
         <dt>Confirmation status</dt><dd>{row.confirmationStatus === "unknown" ? "Unknown" : row.confirmationStatus}</dd>
-      </dl>
+      </dl></details>
       <div className="@container grid gap-3">
         {measureKeys.map((measure) => (
           <div key={measure} className="min-w-0">
             <h4 className="body-sm-semibold">{measures[measure].unit}</h4>
+            <Variance row={row} measure={measure} />
             <div className="grid items-start gap-3 @min-[48rem]:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
               {measures[measure].fields.some((field) => row.fields[field].mark !== null) &&
                 <MeasureChart row={row} measure={measure} display={display[measure]} />}
@@ -172,6 +177,16 @@ function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
       {detail}
     </article>
   );
+}
+
+function Variance({ row, measure }: { row: CalendarRow; measure: ChartMeasure }) {
+  const result = earningsVariance(row, measure);
+  if (result.reason) return <p>Variance unavailable · {result.reason}</p>;
+  return <div className="rounded border-l-2 border-ds-border px-3 py-1">
+    <p className="font-semibold">{result.outcome} · {result.value}</p>
+    <p className="text-ds-text-caption">Actual {result.actual} − FMP estimate {result.consensus} = {result.value}
+      {" · "}{units(row.fields[measures[measure].fields[0]])}</p>
+  </div>;
 }
 
 function ReceiptTimes({ receipt }: { receipt: CalendarProjection["receipt"] }) {
@@ -310,7 +325,10 @@ export function Earnings({ state, projection, symbol, display, onDisplayChange, 
   return (
     <section aria-labelledby={id} className="space-y-3">
       <h2 id={id} ref={heading} tabIndex={-1} className="body-md-semibold focus:outline focus:outline-2">FMP earnings calendar</h2>
-      <CalendarScope state={state} projection={current} symbol={symbol} />
+      <details><summary className="cursor-pointer">Calendar coverage and retrieval</summary>
+        <CalendarScope state={state} projection={current} symbol={symbol} />
+        <p>FMP supplies the report date. Estimate vintage and EPS accounting basis are unconfirmed.</p>
+      </details>
       <p role="status">{calendarStatus(state, current, symbol)}</p>
       {state.status === "failure" && state.retryable && (
         <button type="button" className={controlClass} onClick={onRetry}>Retry FMP earnings calendar</button>

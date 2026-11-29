@@ -6,7 +6,6 @@ import { createEventsDocumentsController, type EventsDocumentsController } from 
 import type { Choices } from "~/lib/eventsDocuments/selection";
 import { useAuthStore } from "~/lib/state/auth";
 import { useBackendConnectorStore, type Source } from "~/lib/state/backendConnector";
-import { eventsDocumentsDeclaration } from "~/utils/nativeStorySchema";
 import { storyAccess, subscribeStoryAccess, validStorySource } from "~/lib/eventsDocuments/access";
 import { catalogChoices, storyChoices } from "~/lib/eventsDocuments/state";
 import { Conclusion } from "./Conclusion";
@@ -22,7 +21,7 @@ export default function EventsDocumentsStory() {
   return (
     <DraggableCard title="Events and Documents">
       <div className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-3 text-ds-text-body">
-        <h2 className="body-md-semibold">{eventsDocumentsDeclaration.shape.description.value}</h2>
+
         {valid
           ? <StoryInstance key={JSON.stringify([widget.id, valid.id, owner, activeDashboardId, isShared, isPreview])}
               source={valid} owner={owner} />
@@ -95,6 +94,11 @@ function StoryViews({ controller }: { controller: EventsDocumentsController }) {
   const { controls, calendar, slots, onRetry } = snapshot;
   return (
     <>
+      <header>
+        <p className="text-ds-text-caption">{controls.choices.symbol} · Report window {controls.choices.calendar.start_date} to {controls.choices.calendar.end_date}</p>
+        <h2 className="text-xl font-semibold">Earnings Review</h2>
+        <p>Where did reported EPS and revenue beat or miss the FMP estimate?</p>
+      </header>
       <Controls {...controls} />
       <Earnings state={slots.calendar} projection={calendar} symbol={controls.choices.symbol}
         display={controls.choices.charts} onDisplayChange={controls.onChartDisplayChange}

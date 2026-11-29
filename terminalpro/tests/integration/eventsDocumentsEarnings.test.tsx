@@ -199,3 +199,13 @@ describe("Events and Documents earnings calendar", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/end_date.*At most seven days/);
   });
 });
+
+it("reconciles a dated EPS comparison while flagging incompatible revenue metadata", () => {
+  const actuals = { ...row, eps_actual: 3.65, eps_consensus: 3.37, revenue_actual: 5, revenue_consensus: 4 };
+  const tokens = { 0: { eps_actual: "3.65", eps_consensus: "3.37", revenue_actual: "5", revenue_consensus: "4" } };
+  render(<Earnings {...props(receipt([actuals], false, tokens))} />);
+  const release = screen.getByRole("article", { name: /2026-11-19/ });
+  expect(release).toHaveTextContent("Above estimate · 0.28");
+  expect(release).toHaveTextContent("Actual 3.65 − FMP estimate 3.37 = 0.28");
+  expect(release).toHaveTextContent("different unit, currency or scale metadata");
+});

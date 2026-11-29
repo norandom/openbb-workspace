@@ -1,3 +1,4 @@
+import { historicalReview } from "./historicalReview";
 import { currentSessionFetch } from "../api";
 import { projectCalendar, type CalendarProjection } from "./calendar";
 import {
@@ -31,6 +32,7 @@ export type SlotState<E, K extends Slot> =
 export type ControlsProps = {
   choices: Choices;
   issues: Partial<Record<Slot | "symbol", SelectionIssue>>;
+  onHistoricalReview(): void;
   onApplySymbol(symbol: string): void;
   onApplyBounds<K extends Slot>(slot: K, bounds: Choices[K]): void;
   onChartDisplayChange(measure: ChartMeasure, display: ChartDisplay): void;
@@ -257,6 +259,12 @@ class ControllerStore {
 
   syncAccess = () => this.reconcile();
 
+  private openHistoricalReview = () => {
+    this.choices = copyChoices(historicalReview);
+    this.symbolIssue = undefined;
+    this.reconcile();
+  };
+
   private applySymbol = (symbol: string) => {
     const normalized = normalizeListingSymbol(symbol);
     if (normalized === undefined) {
@@ -328,6 +336,7 @@ class ControllerStore {
     return {
       controls: {
         choices: this.choices, issues,
+        onHistoricalReview: this.openHistoricalReview,
         onApplySymbol: this.applySymbol,
         onApplyBounds: this.applyBounds,
         onChartDisplayChange: this.applyChart,

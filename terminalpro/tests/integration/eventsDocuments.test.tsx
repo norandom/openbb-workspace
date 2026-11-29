@@ -156,7 +156,7 @@ it.each(["light", "dark"] as const)("launches current evidence from the generate
   const user = userEvent.setup();
   useThemeStore.setState({ theme });
   const sends = mount(context);
-  expect(await screen.findByRole("heading", { name: fixture.app.description })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Earnings Review" })).toBeVisible();
   const { region, status } = await conclusion();
   expect(status).toHaveTextContent("Pending");
   await resolveInitial(sends);
@@ -176,6 +176,7 @@ it.each(["light", "dark"] as const)("launches current evidence from the generate
   expect(region).toHaveFocus();
   expect(sends).toHaveLength(4);
 
+  await user.click(screen.getByText("Change issuer or report window"));
   const custom = screen.getByRole("textbox", { name: "Custom listing symbol" });
   await user.type(custom, "rds-a.l");
   expect(sends).toHaveLength(4);
@@ -535,4 +536,19 @@ it("preserves mixed dashboard layout, navigation and groups bound to ordinary wi
   verifyProjection(imported);
   expect(imported.groups?.map(({ name }) => name)).toEqual(["View"]);
   expect(imported.tabs[tab].layout.map(({ groups }) => groups)).toEqual([[], ["View"]]);
+});
+
+it("opens the historical Microsoft release with one query per evidence source", async () => {
+  const { context } = await fromCatalog();
+  const sends = mount(context);
+  await resolveInitial(sends);
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Change issuer or report window"));
+  await user.click(screen.getByRole("button", { name: /Review Microsoft’s July 30, 2025 release/ }));
+  const next = sends.slice(4);
+  expect(next.map(({ slot }) => slot)).toEqual(slots);
+  for (const send of next) expect(send.url.searchParams.get("symbol")).toBe("MSFT");
+  expect(next[0].url.searchParams.get("start_date")).toBe("2025-07-30");
+  expect(next[2].url.searchParams.get("quarter")).toBe("4");
+  expect(within(screen.getByRole("group", { name: "Transcript period" })).getByLabelText("Year")).toHaveValue("2025");
 });

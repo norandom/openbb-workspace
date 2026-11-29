@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { ControlsProps } from "~/lib/eventsDocuments/controller";
 import type { Choices, SelectionIssue, Slot } from "~/lib/eventsDocuments/selection";
 
@@ -72,6 +72,9 @@ function QueryControls<K extends Slot>({ slot, bounds, issue, apply }: QueryCont
   const [draft, setDraft] = useState<Partial<Record<Field, string>>>(() =>
     Object.fromEntries(Object.entries(bounds).map(([key, value]) => [key, String(value)])),
   );
+  useEffect(() => {
+    setDraft(Object.fromEntries(Object.entries(bounds).map(([key, value]) => [key, String(value)])));
+  }, [bounds]);
   const errorId = useId();
   return (
     <form onSubmit={(event) => { event.preventDefault(); apply(slot, formChoices(slot, draft)); }}>
@@ -100,10 +103,18 @@ export function Controls(props: ControlsProps) {
   const { choices, issues, onApplyBounds } = props;
   return (
     <div className="space-y-3">
-      <CompanyControls {...props} />
-      {(Object.keys(queryFields) as Slot[]).map((slot) => (
-        <QueryControls key={slot} slot={slot} bounds={choices[slot]} issue={issues[slot]} apply={onApplyBounds} />
-      ))}
+      <details>
+        <summary className="cursor-pointer font-semibold">Change issuer or report window</summary>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <CompanyControls {...props} />
+          <button type="button" className={fieldClass + " self-start justify-self-start"} onClick={props.onHistoricalReview}>
+            Review Microsoft’s July 30, 2025 release
+          </button>
+        {(Object.keys(queryFields) as Slot[]).map((slot) => (
+          <QueryControls key={slot} slot={slot} bounds={choices[slot]} issue={issues[slot]} apply={onApplyBounds} />
+        ))}
+        </div>
+      </details>
     </div>
   );
 }

@@ -170,8 +170,11 @@ function DocumentStep({
       <h2 id={titleId} ref={heading} tabIndex={-1} className="font-semibold outline-offset-2 focus:outline">
         {titles[kind]} · FMP
       </h2>
-      {query}
-      {source}
+      <details>
+        <summary className="cursor-pointer">Query and source details</summary>
+        {query}
+        {source}
+      </details>
       <ResultStatus state={state} projection={projection} bounds={bounds} retry={() => {
         heading.current?.focus();
         onRetry(kind);
