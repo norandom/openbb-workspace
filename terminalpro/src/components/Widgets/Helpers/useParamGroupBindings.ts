@@ -9,6 +9,7 @@ import {
 } from "~/components/General/Table/NavBar/companySelection.contract";
 import type { Group, GroupTypeT, ParamDef, WidgetT } from "~/components/types";
 import { useWidgetContext } from "~/components/Widget.context";
+import { applyCompanyGroupSymbol } from "~/lib/companyResearch/companyGroupUpdate";
 import { type Item, useAppStore, useShallowAppStore } from "~/lib/state/app";
 import { type Source, useBackendConnectorStore } from "~/lib/state/backendConnector";
 import { useShallowSharedAppStore, useSharedAppStore } from "~/lib/state/sharedApp";
@@ -336,11 +337,15 @@ export function useParamGroupBindings(params?: {
         useSharedAppStore.getState().getDashboardById(activeDashboardId)
       )
         throw new Error("The dashboard identity is ambiguous. Reopen the dashboard.");
-      const group = tab?.data?.groups.find((entry) => entry.id === groupId);
-      if (!group) throw new Error("The Symbol group is unavailable.");
-      updateGroup(activeDashboardId, groupId, { ...group, value: symbol } as Group);
+      if (!tab) throw new Error("The dashboard is unavailable.");
+      const updated = applyCompanyGroupSymbol(tab, current, groupId, symbol);
+      if (isShared) {
+        useSharedAppStore.getState().updateSharedDashboard(activeDashboardId, updated);
+      } else {
+        useAppStore.setState((state) => ({ items: { ...state.items, [activeDashboardId]: updated } }));
+      }
     },
-    [readContextNow, activeDashboardId, isShared, updateGroup],
+    [readContextNow, activeDashboardId, isShared],
   );
   return useMemo(
     () => ({
