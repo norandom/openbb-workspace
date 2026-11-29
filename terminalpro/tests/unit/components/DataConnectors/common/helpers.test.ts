@@ -1,9 +1,84 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getParamsOrder,
   updateParamOrder,
+  updateWidgetEndpoints,
 } from "~/components/DataConnectors/common/helpers";
-import type { ParamDef } from "~/components/types";
+import type { ParamDef, WidgetT } from "~/components/types";
+
+import { useAppStore } from "~/lib/state/app";
+import type { Source } from "~/lib/state/backendConnector";
+import {
+  eventsDocumentsDeclaration,
+  researchStoryDeclaration,
+} from "~/utils/nativeStorySchema";
+
+describe("native widget endpoint refresh", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function refresh(
+    schema: typeof eventsDocumentsDeclaration | typeof researchStoryDeclaration,
+    endpoint?: unknown,
+  ) {
+    const { widgetId, type, name, description } = schema.shape;
+    const declaration = schema.parse({
+      widgetId: widgetId.value,
+      type: type.value,
+      name: name.value,
+      description: description.value,
+      category: "Research",
+      params: [],
+      gridData: { w: 40, h: 24 },
+    });
+    const widget = {
+      id: "instance",
+      ...declaration,
+      storage: { testChoice: 42 },
+      endpoint,
+    } as WidgetT;
+    const updateWidget = vi.fn();
+    vi.spyOn(useAppStore, "getState").mockReturnValue({
+      ...useAppStore.getState(),
+      getWidgetsByAttributes: () => ({ dashboard: [widget] }),
+      updateWidget,
+    });
+    updateWidgetEndpoints(
+      {
+        id: "source",
+        name: "Research",
+        url: "https://example.test/data",
+        widgets: { [widget.widgetId]: declaration },
+      } as Partial<Source>,
+      undefined,
+      false,
+    );
+    return updateWidget.mock.calls[0][1];
+  }
+
+  it.each([
+    eventsDocumentsDeclaration,
+    researchStoryDeclaration,
+  ])("refreshes native story metadata without inventing an HTTP endpoint", (schema) => {
+    const widget = refresh(schema);
+    expect(widget.endpoint).toBeUndefined();
+    expect(widget.storage).toEqual({ testChoice: 42 });
+    expect(widget.params).toEqual([]);
+  });
+
+  it("removes only the precise endpoint synthesized by an earlier refresh", () => {
+    const endpoint = {
+      method: "GET",
+      query: {},
+      headers: {},
+      url: "https://example.test/data/undefined",
+    };
+    expect(refresh(eventsDocumentsDeclaration, endpoint).endpoint).toBeUndefined();
+    const configured = { ...endpoint, url: "https://example.test/data/other" };
+    expect(refresh(eventsDocumentsDeclaration, configured).endpoint).toEqual(
+      configured,
+    );
+  });
+});
 
 describe("getParamsOrder", () => {
   it("should return undefined when params order is unchanged", () => {
