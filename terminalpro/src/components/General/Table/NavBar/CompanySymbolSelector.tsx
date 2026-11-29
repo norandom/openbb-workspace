@@ -322,7 +322,7 @@ export function CompanySymbolSelector({
         <Anchor asChild>
           <div
             data-company-fields
-            className="flex flex-wrap items-end gap-2 min-w-0 h-auto"
+            className="flex flex-wrap items-start gap-2 min-w-0 h-auto"
           >
             {(["name", "symbol"] as const).map((mode) => (
               <div key={mode} className="flex-1 basis-40 min-w-0">

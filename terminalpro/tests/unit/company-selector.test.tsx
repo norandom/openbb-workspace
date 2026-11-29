@@ -203,6 +203,7 @@ describe("paired company fields", () => {
     );
     expect(view.container.querySelector("[data-company-fields]")).toHaveClass(
       "flex-wrap",
+      "items-start",
       "min-w-0",
     );
     expect(screen.getByRole("button", { name: "Symbol group" })).toBeVisible();
