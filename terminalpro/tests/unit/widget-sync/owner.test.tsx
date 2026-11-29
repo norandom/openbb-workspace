@@ -115,6 +115,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("production widget owner", () => {
+  it("synchronizes the issuer clear while the offscreen widget owner stays mounted", () => {
+    const oldIssuer = { symbol: "AAPL", name: "Apple Inc." };
+    const group = { type: "param", groupById: "symbol", id: "issuer", value: "AAPL" };
+    mocks.widget = { ...mocks.widget, storage: { params: { symbol: "AAPL" }, companySelection: oldIssuer } };
+    const { result } = renderHook(() => useWidgetSync(props), { wrapper: strict });
+    act(() => result.current[0]((widget) => ({
+      ...widget,
+      storage: { ...widget.storage, chartView: { chartType: "line" } },
+    })));
+    act(() => mocks.listener(
+      [[{ ...group, value: "MSFT" }], [], "Data", undefined],
+      [[group], [], "Data", oldIssuer],
+    ));
+    expect(result.current[1].storage).toMatchObject({ chartView: { chartType: "line" } });
+    expect(result.current[1].storage).not.toHaveProperty("companySelection");
+    fire("saveWidgets");
+    expect(mocks.store.mock.calls.at(-1)?.[1].storage).not.toHaveProperty("companySelection");
+  });
   it.each([
     true,
     false,

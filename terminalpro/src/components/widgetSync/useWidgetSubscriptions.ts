@@ -11,7 +11,7 @@ import type { WidgetProps } from "../types";
 import type { Notification } from "./updates";
 import type { useWidgetUpdates } from "./useWidgetUpdates";
 
-type SubType = [Group[], Ticker[], string | null];
+type SubType = [Group[], Ticker[], string | null, unknown];
 type Owner = ReturnType<typeof useWidgetUpdates>;
 export function useWidgetSubscriptions(
   props: Omit<WidgetProps, "children">,
@@ -43,14 +43,15 @@ export function useWidgetSubscriptions(
               s.getWidgetGroups(activeDashboardId, uuid),
               storeWidget?.data?.secondaryTickers,
               storeWidget?.innerTab,
+              storeWidget?.storage?.companySelection,
             ];
           }
         },
         (current: SubType, prev: SubType) => {
           const lastWidget = latest.current.state.widget;
 
-          const [groups, secondaryTickers, innerTab] = current;
-          const [prevGroups, prevSecondaryTickers, _] = prev;
+          const [groups, secondaryTickers, innerTab, savedIssuer] = current;
+          const [prevGroups, prevSecondaryTickers, , previousIssuer] = prev;
           const group = groups?.find((g) => g.type === "ticker");
 
           const newGroup =
@@ -69,7 +70,7 @@ export function useWidgetSubscriptions(
             const ignored = [...(ignoreParamsRef.current ?? [])];
             return replace(null, (widget) =>
               applyGroups(
-                widget,
+                withoutReplacedIssuer(widget, savedIssuer, previousIssuer),
                 groups,
                 linkedGroups,
                 secondaryTickers,
@@ -99,6 +100,15 @@ export function useWidgetSubscriptions(
       ctrl.abort();
     };
   }, [replace, save, latest, getParamName, ignoreParamsRef]);
+}
+
+function withoutReplacedIssuer(widget: import("../types").WidgetT, saved: unknown, previous: unknown) {
+  // Keep the chart's local edits and propagate only the committed issuer clear.
+  if (saved !== undefined || previous === undefined || !isEqual(widget.storage?.companySelection, previous))
+    return widget;
+  const storage = { ...widget.storage };
+  delete storage.companySelection;
+  return { ...widget, storage };
 }
 
 function applyGroups(
