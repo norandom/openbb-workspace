@@ -96,7 +96,6 @@ function serializeWidgetState(
   state.storage = {};
 
   const storedState = getStateStorage(widget);
-  const seriesType = getSeriesType(state.chartModel?.chartType);
 
   for (const key of Object.keys(storedState?.chartModel || {})) {
     const value = storedState?.chartModel?.[key];
@@ -106,6 +105,7 @@ function serializeWidgetState(
   }
 
   if (Object.keys(state.chartModel).length > 0) {
+    const seriesType = getSeriesType(state.chartModel.chartType);
     state.chartModel.chartOptions = {
       [seriesType]: state.chartModel?.chartOptions?.[seriesType],
     };
@@ -114,6 +114,10 @@ function serializeWidgetState(
   const wColState = widget.data?.table?.columnState || {};
   state.filterModel = widget.data?.table?.filterModel || {};
   state.columnState = Object.keys(wColState).reduce((columnAcc, colId) => {
+    if (Array.isArray(wColState[colId])) {
+      columnAcc[colId] = wColState[colId];
+      return columnAcc;
+    }
     const { sideBar, columnSizing, pagination, version, ...colState } =
       wColState[colId] || {};
 
@@ -129,6 +133,7 @@ function serializeWidgetState(
     "text",
     "html",
     "rawDataView",
+    "showSourceTable",
     "chartNavigatorEnabled",
     "chartMiniChartEnabled",
     "chartBarFillEnabled",

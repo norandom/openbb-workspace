@@ -4,7 +4,7 @@ vi.mock("../../src/components/DataConnectors/common/helpers", () => ({
   getParamsOrder: () => [],
 }));
 vi.mock("../../src/components/General/Table/Chart/utils", () => ({
-  getSeriesType: () => "line",
+  getSeriesType: (family?: string) => family === "groupedColumn" ? "bar" : "line",
 }));
 vi.mock("../../src/components/General/Table/hooks/useUpdateColumnState", () => ({
   getStateStorage: (w: any) => w.storage,
@@ -113,6 +113,21 @@ describe("configuration-only research template export", () => {
     expect(JSON.stringify(result)).not.toMatch(
       /payload-secret|auth-secret|providerPayload/,
     );
+  });
+  it("exports a paired chart with its plotted fields, bar title and ordered source columns", () => {
+    const fields = ["period_ending", "revenue"];
+    const dashboard = fixture({
+      showSourceTable: true,
+      chartView: { enabled: true, chartType: "groupedColumn" },
+      chartModel: { chartType: "groupedColumn", cellRange: { columns: fields },
+        chartOptions: { bar: { title: { enabled: true, text: "Revenue by reporting period" } } } },
+    });
+    const columns = [{ colId: fields[0], sort: "asc" }, { colId: fields[1] }, { colId: "reported_currency" }];
+    dashboard.widgets[0].data.table.columnState = { default: columns };
+    const { state } = serialize(dashboard).tabs.overview.layout[0];
+    expect(state.storage.showSourceTable).toBe(true);
+    expect(state.chartModel).toEqual(dashboard.widgets[0].storage.chartModel);
+    expect(state.columnState.default).toEqual(columns);
   });
   it("retains navigation names, minimized heights, endpoint bindings and chart controls", () => {
     const dashboard = fixture({
