@@ -15,6 +15,8 @@ import { useShallowSharedAppStore, useSharedAppStore } from "~/lib/state/sharedA
 import { createParamDefs, getEndpointParamName, getJsonWidget } from "~/lib/utils";
 import { updateWidgetGroupValues } from "~/lib/utils/app";
 
+import { linkedPeriods } from "./linkedPeriods";
+
 export type ParamGroupBinding = [string, GroupTypeT<"endpointParam" | "param">];
 const EMPTY_GROUPS: Group[] = [];
 const EMPTY_WIDGETS: WidgetT[] = [];
@@ -279,14 +281,19 @@ export function useParamGroupBindings(params?: {
     allowedParams,
     filterAllowedParams,
   ]);
+  const periods = useMemo(
+    () => linkedPeriods(data.widgets, bindings.find(([name]) => name === "period")?.[1].id),
+    [data.widgets, bindings],
+  );
   const updateGroupedParam = useCallback(
     (paramName: string, value: string | string[]) => {
       const group = bindings.find(([name]) => name === paramName)?.[1];
       if (!group?.id) return false;
+      if (paramName === "period" && periods && (typeof value !== "string" || !periods.has(value))) return true;
       updateGroup(activeDashboardId, group.id, { ...group, value } as Group);
       return true;
     },
-    [activeDashboardId, bindings, updateGroup],
+    [activeDashboardId, bindings, updateGroup, periods],
   );
   const updateGroupedParams = useCallback(
     (params: Record<string, string | string[]>) => {
@@ -337,7 +344,7 @@ export function useParamGroupBindings(params?: {
   );
   return useMemo(
     () => ({
-      bindings,
+      bindings, periods,
       updateGroupedParam,
       updateGroupedParams,
       ...snapshot,
@@ -345,7 +352,7 @@ export function useParamGroupBindings(params?: {
       writeBoundSymbol,
     }),
     [
-      bindings,
+      bindings, periods,
       updateGroupedParam,
       updateGroupedParams,
       snapshot,

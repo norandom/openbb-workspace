@@ -45,6 +45,7 @@ import {
 import DebouncedInput from "../DebouncedInput";
 import { someTruthy } from "../utils";
 import { CompanySymbolSelector } from "./CompanySymbolSelector";
+import { limitPeriodMenu } from "~/components/Widgets/Helpers/linkedPeriods";
 import type { CompanySelectionV1 } from "./companySelection.contract";
 import { createCompanyRequestContext } from "./companySearch";
 import CompareTermsParam from "./CompareTermsParam";
@@ -118,7 +119,7 @@ export function useWidgetParamsPositions(enabled = true) {
   });
 
   const {
-    updateGroupedParam, companyBinding, companyWidget, companyContext,
+    periods, updateGroupedParam, companyBinding, companyWidget, companyContext,
     readContextNow, writeBoundSymbol,
   } = useParamGroupBindings();
 
@@ -138,8 +139,7 @@ export function useWidgetParamsPositions(enabled = true) {
     let hasForm = false;
     let hasParams = false;
     const widgetJSON = getJsonWidget(widget);
-
-    const widgetParams = createParamDefs(widgetJSON);
+    const widgetParams = limitPeriodMenu(createParamDefs(widgetJSON), periods);
     const sqlParamDefs = createParamDefs({ params: widget?.storage?.sqlParamDefs });
     const sqlParamNames = new Set<string>(
       (widget?.storage?.sqlParamDefs ?? []).map((p) => p.paramName),
@@ -202,7 +202,7 @@ export function useWidgetParamsPositions(enabled = true) {
       tabsParams,
       sqlParamNames,
     };
-  }, [widget?.paramGroups, widget?.params, widget?.storage?.sqlParamDefs]);
+  }, [widget?.paramGroups, widget?.params, widget?.storage?.sqlParamDefs, periods]);
 
   const syncParams = useCallback(
     (props?: { params?: ParamsT; mainTicker?: Ticker; companySelection?: CompanySelectionV1 }) => {

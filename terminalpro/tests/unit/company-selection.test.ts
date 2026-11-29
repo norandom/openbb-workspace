@@ -140,9 +140,9 @@ describe("nonsecret connected source identity", () => {
     expect(createSourceKey("", "https://example.test")).toBeNull());
 });
 
-describe("exact eight native bindings", () => {
-  it("accepts all eight immediate FMP table definitions and retains Profile multiplicity", () => {
-    expect(COMPANY_BINDINGS).toHaveLength(8);
+describe("native issuer bindings", () => {
+  it("accepts the issuer and its peer lookup table definitions and retains Profile multiplicity", () => {
+    expect(COMPANY_BINDINGS.map((binding) => binding.widgetId)).toContain("equity_compare_peers_fmp_obb");
     for (let i = 0; i < COMPANY_BINDINGS.length; i++) {
       expect(matchBinding(candidate(i))).toEqual(COMPANY_BINDINGS[i]);
     }

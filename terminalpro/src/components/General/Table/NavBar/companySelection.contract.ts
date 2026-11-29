@@ -79,6 +79,7 @@ export const COMPANY_BINDINGS: readonly CompanyBinding[] = Object.freeze([
   Object.freeze({ widgetId: "equity_fundamental_metrics_fmp_obb", endpoint: "/api/v1/equity/fundamental/metrics", multiple: false }),
   Object.freeze({ widgetId: "equity_fundamental_ratios_fmp_obb", endpoint: "/api/v1/equity/fundamental/ratios", multiple: false }),
   Object.freeze({ widgetId: "equity_fundamental_enterprise_values_fmp_obb", endpoint: "/api/v1/equity/fundamental/enterprise_values", multiple: false }),
+  Object.freeze({ widgetId: "equity_compare_peers_fmp_obb", endpoint: "/api/v1/equity/compare/peers", multiple: false }),
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
