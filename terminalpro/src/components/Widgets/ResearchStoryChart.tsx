@@ -1,5 +1,5 @@
 import type { EChartsOption, SeriesOption } from "echarts";
-import { useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
 import type {
   StoryChartLane,
@@ -7,6 +7,8 @@ import type {
   StoryChartView,
 } from "~/lib/modeling/storyState";
 import { useThemeStore } from "~/lib/state/theme";
+
+import { DatedEvidence } from "./ResearchStoryEvidence";
 
 export type ChartConfig = StoryCharts[StoryChartView][StoryChartLane];
 export type ChartPoint = { label: string; value: string; display: string };
@@ -194,6 +196,80 @@ export function ResearchStoryChart({
       ) : (
         <p>No values for the selected series.</p>
       )}
+    </div>
+  );
+}
+
+export type ChartOwner = {
+  charts: StoryCharts;
+  readOnly: boolean;
+  setChart: (
+    view: StoryChartView,
+    lane: StoryChartLane,
+    change: {
+      chart_type?: "line" | "bar";
+      series?: string[];
+    },
+  ) => void;
+};
+
+const chartLabels = {
+  returns: "Price returns",
+  risk: "Realized volatility",
+  real_yields: "Real yields",
+};
+const lanes = ["input", "result"] as const;
+
+export function FindingCharts({
+  view,
+  series,
+  captions,
+  inputTables,
+  owner,
+}: {
+  view: StoryChartView;
+  series: Record<StoryChartLane, ChartSeries[]>;
+  captions: Record<StoryChartLane, string>;
+  inputTables: ReactNode;
+  owner: ChartOwner;
+}) {
+  return (
+    <div className="@container grid gap-4">
+      {lanes.map((lane) => (
+        <div
+          key={lane}
+          className="grid min-w-0 items-start gap-3 @min-[48rem]:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]"
+        >
+          <ResearchStoryChart
+            label={`${chartLabels[view]} ${lane} chart`}
+            caption={captions[lane]}
+            config={owner.charts[view][lane]}
+            series={series[lane]}
+            readOnly={owner.readOnly}
+            onChange={(change) => owner.setChart(view, lane, change)}
+          />
+          <div className="grid min-w-0 gap-2">
+            {lane === "input" ? (
+              inputTables
+            ) : (
+              <DatedEvidence
+                label={`${chartLabels[view]} results`}
+                columns={[
+                  view === "real_yields" ? "Window" : "ETF proxy",
+                  view === "real_yields"
+                    ? "Yield change (pp)"
+                    : view === "risk"
+                      ? "Annualized volatility (%)"
+                      : "Price return (%)",
+                ]}
+                rows={series.result.flatMap(({ points }) =>
+                  points.map(({ label, display }) => [label, display]),
+                )}
+              />
+            )}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

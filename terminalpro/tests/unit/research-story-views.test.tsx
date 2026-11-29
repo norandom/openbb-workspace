@@ -1,6 +1,12 @@
-import { readFileSync } from "node:fs";
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ResearchStoryViews } from "~/components/Widgets/ResearchStoryViews";
 import {
@@ -25,7 +31,10 @@ function pendingSnapshot(): StoryControllerSnapshot {
     canRetry: false,
     message: null,
   } as const;
-  return { saved: createStoryState(), steps: { comparison: step, regime: step } };
+  return {
+    saved: createStoryState(),
+    steps: { comparison: step, regime: step },
+  };
 }
 
 it("clears the previous verdict and announces pending evidence", () => {
@@ -123,12 +132,6 @@ describe.runIf(Boolean(fixturePath))("installed dated evidence", () => {
       screen.getByText("DBC also had higher realized volatility."),
     ).toBeInTheDocument();
     for (const symbol of ["DBC", "XLK"]) {
-      fireEvent.click(
-        screen.getByText(`${symbol} session closes`, { selector: "summary" }),
-      );
-      fireEvent.click(
-        screen.getByText(`${symbol} daily simple returns`, { selector: "summary" }),
-      );
       expect(
         within(
           screen.getByRole("table", { name: `${symbol} session closes` }),
@@ -145,6 +148,18 @@ describe.runIf(Boolean(fixturePath))("installed dated evidence", () => {
         screen.getByRole("table", { name: "DBC daily simple returns" }),
       ).getAllByRole("cell")[0],
     ).toHaveTextContent("20%");
+    const chart = screen.getByRole("figure", {
+      name: "Price returns result chart",
+    });
+    const pair = chart.parentElement!.parentElement!;
+    const results = within(pair).getByRole("table", {
+      name: "Price returns results",
+    });
+    expect(
+      within(results)
+        .getAllByRole("rowheader")
+        .map((row) => row.textContent),
+    ).toEqual(["DBC", "XLK"]);
     fireEvent.change(screen.getByLabelText("Price returns input chart type"), {
       target: { value: "bar" },
     });
@@ -164,11 +179,15 @@ describe.runIf(Boolean(fixturePath))("installed dated evidence", () => {
         readOnly={false}
       />,
     );
-    expect(screen.getByLabelText("Price returns input chart type")).toHaveValue("bar");
+    expect(screen.getByLabelText("Price returns input chart type")).toHaveValue(
+      "bar",
+    );
     const figure = within(
       screen.getByRole("figure", { name: "Price returns input chart" }),
     );
-    expect(JSON.parse(figure.getByTestId("chart-option").textContent!)).toMatchObject({
+    expect(
+      JSON.parse(figure.getByTestId("chart-option").textContent!),
+    ).toMatchObject({
       series: [{ type: "bar" }, { type: "bar" }],
     });
   });
@@ -176,11 +195,15 @@ describe.runIf(Boolean(fixturePath))("installed dated evidence", () => {
   it("shows the verified exact endpoints and real-yield change", () => {
     renderRuns();
     expect(
-      screen.getByText("Real yield change", { selector: "strong" }).parentElement,
+      screen.getByText("Real yield change", { selector: "strong" })
+        .parentElement,
     ).toHaveTextContent("+0.25 pp");
-    expect(screen.getByText(/This product uses the FRED® API/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText("DFII10 endpoint rows", { selector: "summary" }));
-    const table = within(screen.getByRole("table", { name: "DFII10 endpoint rows" }));
+    expect(
+      screen.getByText(/This product uses the FRED® API/),
+    ).toBeInTheDocument();
+    const table = within(
+      screen.getByRole("table", { name: "DFII10 endpoint rows" }),
+    );
     expect(table.getAllByRole("row")).toHaveLength(3);
     expect(table.getByText("2024-04-03")).toBeInTheDocument();
     expect(table.getByText("1.75%")).toBeInTheDocument();
@@ -194,8 +217,9 @@ describe.runIf(Boolean(fixturePath))("installed dated evidence", () => {
     expect(
       screen.getByText("Unavailable DFII10 endpoint by cutoff · 2024-04-03."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByText("DFII10 endpoint rows", { selector: "summary" }));
-    const table = within(screen.getByRole("table", { name: "DFII10 endpoint rows" }));
+    const table = within(
+      screen.getByRole("table", { name: "DFII10 endpoint rows" }),
+    );
     expect(table.getAllByRole("row")).toHaveLength(2);
     expect(table.queryByText("2024-04-03")).not.toBeInTheDocument();
   });

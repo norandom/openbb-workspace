@@ -18,7 +18,7 @@ export function DatedEvidence({ label, columns, rows }: TableProps) {
   const title = useId();
   if (!rows.length) return null;
   return (
-    <details className="min-w-0 rounded border border-ds-border px-2 py-1">
+    <details open className="min-w-0 rounded border border-ds-border px-2 py-1">
       <summary className="cursor-pointer body-sm-semibold">{label}</summary>
       <div
         role="region"
