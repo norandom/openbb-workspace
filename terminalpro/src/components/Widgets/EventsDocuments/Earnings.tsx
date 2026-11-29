@@ -1,7 +1,8 @@
 import type { EChartsOption } from "echarts";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
-import { earningsVariance } from "~/lib/eventsDocuments/variance";
+import type { useVariance } from "~/lib/eventsDocuments/useVariance";
+import type { Finding } from "~/lib/eventsDocuments/variance";
 import type { CalendarField } from "~/lib/eventsDocuments/evidence";
 import type { CalendarProjection, CalendarRow } from "~/lib/eventsDocuments/calendar";
 import type { ControlsProps, EventsDocumentsSnapshot } from "~/lib/eventsDocuments/controller";
@@ -13,6 +14,7 @@ export type EarningsProps = {
   state: EventsDocumentsSnapshot["slots"]["calendar"];
   projection?: CalendarProjection;
   symbol: string;
+  review?: ReturnType<typeof useVariance>;
   display: Choices["charts"];
   onDisplayChange: ControlsProps["onChartDisplayChange"];
   onRetry: () => void;
@@ -119,17 +121,20 @@ type Inspection = { rowKey: string; field: CalendarField };
 
 type RowProps = {
   row: CalendarRow;
+  review?: EarningsProps["review"];
   display: Choices["charts"];
   inspect: (row: CalendarRow, field: CalendarField, button: HTMLButtonElement) => void;
   selection: CalendarField | undefined;
   detail?: ReactNode;
 };
 
-function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
+function EarningsRow({ row, review, display, inspect, selection, detail }: RowProps) {
   const headingId = useId();
   return (
     <article aria-labelledby={headingId} className="space-y-2 rounded border border-ds-border p-3">
       <h3 id={headingId} className="body-sm-semibold">{rowTitle(row)}</h3>
+      {review && review.report.row !== row && <button type="button" className={controlClass}
+        onClick={() => review.select(row)}>Check this release</button>}
       <details><summary className="cursor-pointer">Report metadata</summary>
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
         <dt>Last updated</dt><dd>{row.lastUpdated ?? "Unknown"}</dd>
@@ -141,7 +146,8 @@ function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
         {measureKeys.map((measure) => (
           <div key={measure} className="min-w-0">
             <h4 className="body-sm-semibold">{measures[measure].unit}</h4>
-            <Variance row={row} measure={measure} />
+            {review?.report.row === row && <Variance row={row} measure={measure} finding={review.report.run?.results[measure]}
+              message={review.report.phase === "pending" ? "Independent model check pending." : review.report.reason} />}
             <div className="grid items-start gap-3 @min-[48rem]:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
               {measures[measure].fields.some((field) => row.fields[field].mark !== null) &&
                 <MeasureChart row={row} measure={measure} display={display[measure]} />}
@@ -179,13 +185,16 @@ function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
   );
 }
 
-function Variance({ row, measure }: { row: CalendarRow; measure: ChartMeasure }) {
-  const result = earningsVariance(row, measure);
-  if (result.reason) return <p>Variance unavailable · {result.reason}</p>;
+function Variance({ row, measure, finding, message }: { row: CalendarRow; measure: ChartMeasure; finding?: Finding; message?: string }) {
+  if (!finding?.value) return <p>Variance withheld · {finding?.reason ?? message}</p>;
+  const [actual, estimate] = measures[measure].fields;
   return <div className="rounded border-l-2 border-ds-border px-3 py-1">
-    <p className="font-semibold">{result.outcome} · {result.value}</p>
-    <p className="text-ds-text-caption">Actual {result.actual} − FMP estimate {result.consensus} = {result.value}
-      {" · "}{units(row.fields[measures[measure].fields[0]])}</p>
+    <p className="font-semibold">{finding.outcome} · {finding.value}</p>
+    <p className="text-ds-text-caption">Actual {row.fields[actual].mark?.exactText} − FMP estimate {row.fields[estimate].mark?.exactText} = {finding.value}
+      {" · "}{units(row.fields[actual])}</p>
+    <details><summary className="cursor-pointer">Model calculation and independent check</summary>
+      <p>{finding.formula}</p><p>{finding.reference}</p>
+    </details>
   </div>;
 }
 
@@ -298,7 +307,7 @@ function DisplayControls({ display, onDisplayChange }: Pick<EarningsProps, "disp
   );
 }
 
-export function Earnings({ state, projection, symbol, display, onDisplayChange, onRetry }: EarningsProps) {
+export function Earnings({ state, projection, symbol, review, display, onDisplayChange, onRetry }: EarningsProps) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>();
@@ -323,8 +332,8 @@ export function Earnings({ state, projection, symbol, display, onDisplayChange, 
   }
 
   return (
-    <section aria-labelledby={id} className="space-y-3">
-      <h2 id={id} ref={heading} tabIndex={-1} className="body-md-semibold focus:outline focus:outline-2">FMP earnings calendar</h2>
+    <section className="space-y-3" aria-label="FMP earnings calendar">
+      <h2 id={id} ref={heading} tabIndex={-1} className="body-md-semibold focus:outline focus:outline-2">Compare reported earnings with estimates</h2>
       <details><summary className="cursor-pointer">Calendar coverage and retrieval</summary>
         <CalendarScope state={state} projection={current} symbol={symbol} />
         <p>FMP supplies the report date. Estimate vintage and EPS accounting basis are unconfirmed.</p>
@@ -333,11 +342,14 @@ export function Earnings({ state, projection, symbol, display, onDisplayChange, 
       {state.status === "failure" && state.retryable && (
         <button type="button" className={controlClass} onClick={onRetry}>Retry FMP earnings calendar</button>
       )}
+      {review?.report.phase === "unavailable" && <button type="button" className={controlClass}
+        onClick={review.retry}>Retry model check</button>}
       <DisplayControls display={display} onDisplayChange={onDisplayChange} />
       {current?.rows.map((row) => (
         <EarningsRow
           key={rowKey(row)}
           row={row}
+          review={review}
           display={display}
           inspect={inspect}
           selection={selectedRow === row ? inspection?.field : undefined}

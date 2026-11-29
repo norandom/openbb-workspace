@@ -1,3 +1,4 @@
+import type { CheckedReport } from "~/lib/eventsDocuments/useVariance";
 import { useId } from "react";
 import { deriveConclusion, type ConclusionInput } from "~/lib/eventsDocuments/conclusion";
 import type { EventsDocumentsSnapshot } from "~/lib/eventsDocuments/controller";
@@ -83,16 +84,31 @@ function InputSummary({ input, slot }: { input: ConclusionInput; slot: Slot }) {
   );
 }
 
-export function Conclusion({ snapshot }: { snapshot: EventsDocumentsSnapshot }) {
+function Assessment({ report }: { report?: CheckedReport }) {
+  if (!report?.row) return <p>Finding withheld. Select a release with calendar figures to check its variance.</p>;
+  if (!report.run) return <p>Finding withheld for {report.row.symbol} on {report.row.reportDate}. {report.reason ?? "Independent model check pending."}</p>;
+  return <div>
+    <p>{report.row.symbol} · Report date {report.row.reportDate} · Model run {report.run.id}</p>
+    {(["eps", "revenue"] as const).map((metric) => {
+      const result = report.run!.results[metric];
+      const label = metric === "eps" ? "EPS" : "Revenue";
+      return <p key={metric}>{label} · {result.value ? result.outcome + " · " + result.value + " " +
+        (metric === "eps" ? "in source currency per share" : "in source monetary units") : "Withheld · " + result.reason}</p>;
+    })}
+  </div>;
+}
+
+export function Conclusion({ snapshot, report }: { snapshot: EventsDocumentsSnapshot; report?: CheckedReport }) {
   const id = useId();
   const { status, usableCount, inputs } = deriveConclusion(snapshot);
   return (
     <section
-      aria-labelledby={id}
+      aria-label="Conclusion"
       tabIndex={0}
       className="space-y-3 outline-offset-2 focus-visible:outline focus-visible:outline-2"
     >
-      <h2 id={id} className="body-md-semibold">Conclusion</h2>
+      <h2 id={id} className="body-md-semibold">Conclude the earnings review</h2>
+      <Assessment report={report} />
       <p role="status" aria-live="polite" aria-atomic="true">
         <strong>{status}</strong> · {usableCount} of 4 FMP inputs have usable evidence.
       </p>

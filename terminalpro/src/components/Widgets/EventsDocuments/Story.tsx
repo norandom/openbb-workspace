@@ -8,6 +8,7 @@ import { useAuthStore } from "~/lib/state/auth";
 import { useBackendConnectorStore, type Source } from "~/lib/state/backendConnector";
 import { storyAccess, subscribeStoryAccess, validStorySource } from "~/lib/eventsDocuments/access";
 import { catalogChoices, storyChoices } from "~/lib/eventsDocuments/state";
+import { useVariance } from "~/lib/eventsDocuments/useVariance";
 import { Conclusion } from "./Conclusion";
 import { Controls } from "./Controls";
 import Documents from "./Documents";
@@ -92,6 +93,9 @@ function ActiveStory({ initial, owner, getContext, persist }: ActiveProps) {
 function StoryViews({ controller }: { controller: EventsDocumentsController }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { controls, calendar, slots, onRetry } = snapshot;
+  const { isShared, isPreview } = useWidgetContext();
+  const owner = useAuthStore((state) => state.user?.uuid);
+  const review = useVariance(calendar, isShared || isPreview ? undefined : owner);
   return (
     <>
       <header>
@@ -101,10 +105,14 @@ function StoryViews({ controller }: { controller: EventsDocumentsController }) {
       </header>
       <Controls {...controls} />
       <Earnings state={slots.calendar} projection={calendar} symbol={controls.choices.symbol}
-        display={controls.choices.charts} onDisplayChange={controls.onChartDisplayChange}
+        review={review} display={controls.choices.charts} onDisplayChange={controls.onChartDisplayChange}
         onRetry={() => onRetry("calendar")} />
-      <Documents snapshot={snapshot} />
-      <Conclusion snapshot={snapshot} />
+      <section aria-label="Corroborate the release" className="space-y-3">
+        <h2 className="text-lg font-semibold">Corroborate the release</h2>
+        <p>Read the filing and call for the reported period. News covers the selected publication window.</p>
+        <Documents snapshot={snapshot} />
+      </section>
+      <Conclusion snapshot={snapshot} report={review.report} />
     </>
   );
 }

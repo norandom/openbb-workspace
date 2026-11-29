@@ -147,7 +147,7 @@ describe("Events and Documents earnings calendar", () => {
     trigger.focus();
     await user.keyboard("{Enter}");
     rerender(<Earnings {...props({ status: "pending", scope }, "MSFT")} projection={current.projection} />);
-    expect(screen.getByRole("heading", { name: "FMP earnings calendar" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Compare reported earnings with estimates" })).toHaveFocus();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/Loading FMP earnings/);
 
@@ -200,12 +200,15 @@ describe("Events and Documents earnings calendar", () => {
   });
 });
 
-it("reconciles a dated EPS comparison while flagging incompatible revenue metadata", () => {
-  const actuals = { ...row, eps_actual: 3.65, eps_consensus: 3.37, revenue_actual: 5, revenue_consensus: 4 };
-  const tokens = { 0: { eps_actual: "3.65", eps_consensus: "3.37", revenue_actual: "5", revenue_consensus: "4" } };
-  render(<Earnings {...props(receipt([actuals], false, tokens))} />);
+it("shows only supplied checked variances, alongside exact source amounts", () => {
+  const current = props(receipt([{ ...row, eps_actual: 3.65, eps_consensus: 3.37 }], false,
+    { 0: { eps_actual: "3.65", eps_consensus: "3.37" } }));
+  const review = { select: vi.fn(), retry: vi.fn(), report: { phase: "ready" as const, row: current.projection!.rows[0],
+    run: { id: "synthetic", results: { eps: { outcome: "Above estimate", value: "0.28", formula: "actual − estimate",
+      reference: "Independent result matched." }, revenue: { reason: "A source value is missing." } } } } };
+  render(<Earnings {...current} review={review} />);
   const release = screen.getByRole("article", { name: /2026-11-19/ });
   expect(release).toHaveTextContent("Above estimate · 0.28");
   expect(release).toHaveTextContent("Actual 3.65 − FMP estimate 3.37 = 0.28");
-  expect(release).toHaveTextContent("different unit, currency or scale metadata");
+  expect(release).toHaveTextContent("Variance withheld · A source value is missing.");
 });

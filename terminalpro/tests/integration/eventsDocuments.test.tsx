@@ -176,7 +176,7 @@ it.each(["light", "dark"] as const)("launches current evidence from the generate
   expect(region).toHaveFocus();
   expect(sends).toHaveLength(4);
 
-  await user.click(screen.getByText("Change issuer or report window"));
+  await user.click(screen.getByText("Select issuer and report window"));
   const custom = screen.getByRole("textbox", { name: "Custom listing symbol" });
   await user.type(custom, "rds-a.l");
   expect(sends).toHaveLength(4);
@@ -224,7 +224,7 @@ it("applies input bounds independently, names invalid fields and restores focus 
   await user.click(screen.getByRole("button", { name: /Actual EPS 0.*inspect source/ }));
   // Submit without moving focus from the detail that is about to disappear.
   fireEvent.submit(calendar.bounds.closest("form")!);
-  expect(screen.getByRole("heading", { name: "FMP earnings calendar" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "Compare reported earnings with estimates" })).toHaveFocus();
   expect(within(calendar.bounds).getByRole("alert")).toHaveTextContent(/End date.*1–7 days/);
   expect(sends).toHaveLength(4);
   expect(status).toHaveTextContent("3 of 4");
@@ -543,7 +543,7 @@ it("opens the historical Microsoft release with one query per evidence source", 
   const sends = mount(context);
   await resolveInitial(sends);
   const user = userEvent.setup();
-  await user.click(screen.getByText("Change issuer or report window"));
+  await user.click(screen.getByText("Select issuer and report window"));
   await user.click(screen.getByRole("button", { name: /Review Microsoft’s July 30, 2025 release/ }));
   const next = sends.slice(4);
   expect(next.map(({ slot }) => slot)).toEqual(slots);

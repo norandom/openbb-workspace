@@ -104,7 +104,7 @@ export function Controls(props: ControlsProps) {
   return (
     <div className="space-y-3">
       <details>
-        <summary className="cursor-pointer font-semibold">Change issuer or report window</summary>
+        <summary className="cursor-pointer font-semibold">Select issuer and report window</summary>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
           <CompanyControls {...props} />
           <button type="button" className={fieldClass + " self-start justify-self-start"} onClick={props.onHistoricalReview}>

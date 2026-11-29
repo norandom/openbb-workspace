@@ -155,6 +155,9 @@ export function createEvaluationClient(
   }
 
   return {
+    evaluateSnapshot(snapshot: unknown, signal: AbortSignal) {
+      return request("evaluations", z.unknown(), signal, JSON.stringify(snapshot));
+    },
     evaluateStory(role: StoryRole, binding: StoryBinding, signal: AbortSignal) {
       return request("evaluations", z.unknown(), signal, encodeStoryEvaluation(role, binding), true);
     },
