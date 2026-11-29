@@ -35,7 +35,7 @@ vi.mock("~/lib/api/sdkComponents", () => ({}));
 const mockWidget = {
   widgetId: "test-table",
   endpoint: { url: "http://example.com/data" },
-  storage: { params: {} },
+  storage: { params: {}, showSourceTable: false, chartView: { enabled: false } },
   data: {
     table: { columnsDefs: [], transpose: false },
   },
@@ -82,7 +82,7 @@ vi.mock("~/components/General/Table/Chart/AgChartView", () => ({
 
 vi.mock("~/components/General/Table/Chart/hooks/useChartOptions", () => ({
   default: () => ({}),
-  useChartToolPanelAction: () => ({}),
+  useChartToolPanelAction: () => [],
 }));
 
 vi.mock("~/components/General/Table/SubMenus/TableSettings", () => ({
@@ -126,6 +126,23 @@ describe("retained company evidence in the widget frame", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Refresh failed: 2026-11-02T12:00:00Z",
     );
+  });
+  it("places the chart and its live source grid in adjacent panes", () => {
+    const previous = frame.value;
+    mockWidget.storage.showSourceTable = true;
+    mockWidget.storage.chartView.enabled = true;
+    frame.value = { rowData: [{ value: 3 }], columnDefs: [], gridOptions: {} };
+    try {
+      render(<AgGridTable />);
+      const chart = screen.getByTestId("chart-view").closest(".qopenbb-chart-pane");
+      const grid = screen.getByTestId("ag-grid-provider");
+      expect(chart?.nextElementSibling).toBe(grid.closest(".qopenbb-source-pane"));
+      expect(grid).toHaveAttribute("data-rows", "1");
+    } finally {
+      frame.value = previous;
+      mockWidget.storage.showSourceTable = false;
+      mockWidget.storage.chartView.enabled = false;
+    }
   });
   it("keeps retained rows visible while a new refresh key initially loads", () => {
     frame.value = {

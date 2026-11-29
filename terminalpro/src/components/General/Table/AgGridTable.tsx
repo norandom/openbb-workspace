@@ -1,3 +1,4 @@
+import "./chartSourceTable.css";
 import ObservationInspector from "~/components/Widgets/CompanyResearch/ObservationInspector";
 import { useCallback, useMemo } from "react";
 import DraggableCard from "~/components/DraggableCard";
@@ -53,6 +54,8 @@ export default function AgGridTable() {
   });
 
   const chartView = widget.storage?.chartView?.enabled;
+  const paired = chartView && (widget.storage?.showSourceTable === true ||
+    widget.widgetId?.startsWith("qopenbb_gallery_"));
 
   const {
     rowData,
@@ -189,22 +192,31 @@ export default function AgGridTable() {
           {reconciliation.reason}
         </p>
       )}
-      {chartView && <ChartViewElement />}
-      <div
-        className={cn("flex grow h-full", {
-          "h-[calc(100%-20px)]": showCurrency && !chartView,
-          "h-[calc(100%-6px)] min-h-[100px]": !(showCurrency || chartView),
-          "h-0 w-0 max-h-0": chartView,
-        })}
-      >
-        <AgGridProvider
-          columnDefs={columnDefs}
-          rowData={rowData}
-          getContextMenuItems={contextMenuItems}
-          gridOptions={gridOptions}
-          onColumnPivotModeChanged={onColumnPivotModeChanged}
-          {...agChartViewProps}
-        />
+      <div className={paired ? "qopenbb-chart-pair" : "contents"}>
+        <div className={paired ? "qopenbb-chart-pair-layout" : "contents"}>
+          {chartView && (
+            <div className={paired ? "qopenbb-chart-pane" : "contents"}>
+              <ChartViewElement />
+            </div>
+          )}
+          <div
+            className={cn("flex grow h-full", {
+              "h-[calc(100%-20px)]": showCurrency && !chartView,
+              "h-[calc(100%-6px)] min-h-[100px]": !(showCurrency || chartView),
+              "h-0 w-0 max-h-0": chartView && !paired,
+              "qopenbb-source-pane": paired,
+            })}
+          >
+            <AgGridProvider
+              columnDefs={columnDefs}
+              rowData={rowData}
+              getContextMenuItems={contextMenuItems}
+              gridOptions={gridOptions}
+              onColumnPivotModeChanged={onColumnPivotModeChanged}
+              {...agChartViewProps}
+            />
+          </div>
+        </div>
       </div>
       <HideOnResize>
         {showCurrency && widget.data?.mainTicker?.currency && (
