@@ -202,7 +202,8 @@ describe("paired company fields", () => {
       symbolInput().closest("[data-company-fields]"),
     );
     expect(view.container.querySelector("[data-company-fields]")).toHaveClass(
-      "flex-wrap",
+      "grid",
+      "grid-cols-2",
       "items-start",
       "min-w-0",
     );
