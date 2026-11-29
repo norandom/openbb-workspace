@@ -106,7 +106,7 @@ function MeasureChart({ row, measure, display }: { row: CalendarRow; measure: Ch
   }), [row, measure, display, theme]);
   return (
     <figure aria-label={`${measures[measure].unit} chart · ${rowTitle(row)}`}>
-      {failedRevision === request.revision && <p role="alert">Chart unavailable. Exact figures are listed below.</p>}
+      {failedRevision === request.revision && <p role="alert">Chart unavailable. See the reported figures table.</p>}
       <EChartsHost {...request} className="h-44 w-full" onError={() => setFailedRevision(request.revision)} />
     </figure>
   );
@@ -133,34 +133,39 @@ function EarningsRow({ row, display, inspect, selection, detail }: RowProps) {
         <dt>Source timezone</dt><dd>{row.timezone === "unknown" ? "Unknown" : row.timezone}</dd>
         <dt>Confirmation status</dt><dd>{row.confirmationStatus === "unknown" ? "Unknown" : row.confirmationStatus}</dd>
       </dl>
-      <div className="grid grid-cols-1 gap-3 @lg:grid-cols-2">
+      <div className="@container grid gap-3">
         {measureKeys.map((measure) => (
           <div key={measure} className="min-w-0">
             <h4 className="body-sm-semibold">{measures[measure].unit}</h4>
-            {measures[measure].fields.some((field) => row.fields[field].mark !== null) &&
-              <MeasureChart row={row} measure={measure} display={display[measure]} />}
-            <dl>
-              {measures[measure].fields.map((field) => {
-                const text = row.fields[field].mark?.exactText ?? "Missing";
-                return (
-                  <div key={field} className="mb-2">
-                    <dt>{labels[field]}</dt>
-                    <dd>
-                      <button
-                        type="button"
-                        className={`${controlClass} max-w-full break-all text-left`}
-                        aria-label={`${labels[field]} ${text} · ${rowTitle(row)} · inspect source`}
-                        aria-expanded={selection === field}
-                        onClick={(event) => inspect(row, field, event.currentTarget)}
-                      >
-                        {text}
-                      </button>
-                      <p className="text-ds-text-caption">{units(row.fields[field])}</p>
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
+            <div className="grid items-start gap-3 @min-[48rem]:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
+              {measures[measure].fields.some((field) => row.fields[field].mark !== null) &&
+                <MeasureChart row={row} measure={measure} display={display[measure]} />}
+              <table className="w-full text-left" aria-label={`${measures[measure].title} figures · ${rowTitle(row)}`}>
+                <thead><tr><th scope="col">Measure</th><th scope="col">Reported figure</th></tr></thead>
+                <tbody>
+                {measures[measure].fields.map((field) => {
+                  const text = row.fields[field].mark?.exactText ?? "Missing";
+                  return (
+                    <tr key={field}>
+                      <th scope="row" className="align-top">{labels[field]}</th>
+                      <td>
+                        <button
+                          type="button"
+                          className={`${controlClass} max-w-full break-all text-left`}
+                          aria-label={`${labels[field]} ${text} · ${rowTitle(row)} · inspect source`}
+                          aria-expanded={selection === field}
+                          onClick={(event) => inspect(row, field, event.currentTarget)}
+                        >
+                          {text}
+                        </button>
+                        <p className="text-ds-text-caption">{units(row.fields[field])}</p>
+                      </td>
+                    </tr>
+                  );
+                })}
+                </tbody>
+              </table>
+            </div>
           </div>
         ))}
       </div>
