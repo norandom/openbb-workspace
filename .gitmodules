@@ -1,0 +1,3 @@
+[submodule "excel-add-in"]
+	path = excel-add-in
+	url = https://github.com/norandom/openbb-excel-add-in.git
