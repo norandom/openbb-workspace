@@ -280,9 +280,7 @@ export function Review(props: Props) {
           millions ·
           {"checks" in data
             ? " Open and close refer to fiscal year balances"
-            : data.symbol === "META"
-              ? " Unaudited full-year releases · Matching totals do not establish the required splits"
-              : " Annual reports · Matching totals do not establish the required splits"}
+            : " Published totals for comparison only · See the guide for source editions"}
         </div>
         {"checks" in data && <Ledgers checks={data.checks} />}
         <Verification

@@ -113,9 +113,19 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
         const stacked = responsive?.xs === layout || responsive?.xxs === layout;
         if (tabId && saveTab && stacked) {
           const original = new Map(layouts?.map((cell) => [cell.i, cell]));
+          // A breakpoint change alone is not a user resize. Persisting a
+          // synthetic mobileH here would also lock later desktop edits.
+          if (layout.every(cell => {
+            const previous = original.get(cell.i);
+            if (!previous) return false;
+            const height = "mobileH" in previous ? Number(previous.mobileH) : previous.h;
+            return cell.static || cell.h === Math.max(height || previous.h, 8);
+          })) return;
           layout = layout.map((cell) => {
             const desktop = original.get(cell.i);
-            return desktop ? { ...desktop, mobileH: cell.h } : cell;
+            if (!desktop) return cell;
+            if (cell.static || cell.h === Math.max(desktop.h, 8)) return desktop;
+            return { ...desktop, mobileH: cell.h };
           });
         }
         if (tabId && saveTab) {
@@ -286,7 +296,7 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
           w: 40,
           y: currentY,
           // @ts-expect-error
-          h: Math.max(item.mobileH || item.h, 8),
+          h: item.static ? item.h : Math.max(item.mobileH || item.h, 8),
         };
         currentY += mobileItem.h;
         return mobileItem;

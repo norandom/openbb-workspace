@@ -98,3 +98,5 @@
 .annual-results button { display:block; text-align:left; width:100%; padding:8px; }
 .live-annual .equation, .live-annual .record code { overflow-wrap:anywhere; white-space: normal; }
 .live-annual .matrix { min-width: 740px; table-layout:auto; }
+.live-annual .record > p { padding: 6px 10px; }
+.live-annual .record > details > code { white-space: normal; }

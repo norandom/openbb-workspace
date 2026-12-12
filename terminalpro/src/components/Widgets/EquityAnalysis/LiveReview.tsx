@@ -14,7 +14,13 @@ export function LiveReview({ base, symbol, method }: Props) {
     url.searchParams.set("symbol", symbol);
     fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) throw new Error();
+        if (!response.ok) {
+          const failure = await response.json();
+          if (typeof failure.detail !== "string" || failure.detail.length > 200)
+            throw new Error();
+          if (!controller.signal.aborted) setError(failure.detail);
+          return;
+        }
         const view = validateLive(await response.json(), symbol);
         const revision = response.headers.get("X-Method-Sha256");
         if (!revision || !/^[0-9a-f]{64}$/.test(revision)) throw new Error();
@@ -72,6 +78,20 @@ function StatementPlot({ line }: { line: LiveLine }) {
       <Chart points={points} unit={unit} single />
     </>
   );
+}
+
+function displayMillions(value: number) {
+  const scaled = value / 1e6;
+  return scaled && Math.abs(scaled) < 1e-8
+    ? scaled.toExponential(3).replace("-", "−")
+    : amount(scaled);
+}
+
+function rawAmount(value: string) {
+  const [whole, fraction] = value.split(".");
+  const formatted = BigInt(whole).toLocaleString("en-US");
+  const sign = whole === "-0" ? "−" : "";
+  return sign + formatted + (fraction ? "." + fraction : "");
 }
 
 function AnnualStatements({
@@ -144,10 +164,10 @@ function AnnualStatements({
               </small>
             </h2>
             <div className="explain">
-              <div className="equation" aria-live="polite">
+              <div className="equation" aria-live="polite" data-exact={point.exact ?? ""}>
                 {point.exact === null
                   ? "Unavailable"
-                  : point.exact + " " + (point.currency ?? "unit unknown")}
+                  : rawAmount(point.exact) + " " + (point.currency ?? "unit unknown")}
               </div>
               <p>{selected.note}</p>
               <code>FMP / {point.field}</code>
@@ -201,7 +221,7 @@ function AnnualStatements({
                       <td key={p.periodEnd} title={p.exact ?? "Missing"}>
                         {p.provider === null
                           ? "—"
-                          : amount(p.provider / 1e6) +
+                          : displayMillions(p.provider) +
                             " " +
                             (p.currency ?? "?")}
                       </td>

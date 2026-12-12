@@ -10,6 +10,7 @@ type Point = {
 const amounts = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
 
 function formatAmount(value: number) {
+  if (value && Math.abs(value) < 1e-8) return value.toExponential(3).replace("-", "−");
   return amounts.format(value).replace("-", "−");
 }
 

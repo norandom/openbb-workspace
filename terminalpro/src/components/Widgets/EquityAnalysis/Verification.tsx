@@ -144,7 +144,7 @@ export function Verification({
             {r.status}
           </summary>
           {"checks" in data ? (
-            i < 3 ? (
+            r.output === "fcf" ? (
               <Steps row={data.checks[i]} />
             ) : (
               <p>
@@ -154,10 +154,8 @@ export function Verification({
             )
           ) : (
             <p>
-              {data.periodEnds[i]} · US GAAP ·{" "}
-              {data.symbol === "MSFT"
-                ? "Microsoft web statements are independent comparisons. They do not supply paginated model anchors."
-                : "Meta’s unaudited full-year releases support comparisons only. They are excluded from annual report anchors."}
+              {data.periodEnds[i]} · {data.standard} · The comparison source
+              is separate from the model’s annual report anchors.
             </p>
           )}
           <details>
