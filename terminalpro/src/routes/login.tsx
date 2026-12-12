@@ -199,7 +199,7 @@ export default function LoginPage() {
               <img
                 className="max-h-[130px] rounded-none"
                 src={getConfig().whiteLabel.loginImage}
-                alt="openbb"
+                alt={getConfig().whiteLabel.shortName}
               />
               {authenticationAllowEmailLoginFF && (
                 <div>
@@ -241,7 +241,7 @@ export default function LoginPage() {
               <img
                 className="max-h-[130px] rounded-none"
                 src={getConfig().whiteLabel.loginImage}
-                alt="openbb"
+                alt={getConfig().whiteLabel.shortName}
               />
               {authenticationAllowEmailLoginFF && (
                 <div>
@@ -268,7 +268,7 @@ export default function LoginPage() {
                       <FormInput
                         type="email"
                         label="Email"
-                        placeholder="example@openbb.co"
+                        placeholder="name@example.com"
                         autoComplete="current-email"
                         clearable={false}
                         className="obb-autofill-light"

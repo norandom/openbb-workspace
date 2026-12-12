@@ -123,6 +123,11 @@ export function Sidebar(props: Props) {
               className="h-4 w-8 text-light-800 dark:text-white"
             />
           )}
+          {wlName === "QOpenBB" && (
+            <span className="@max-[150px]:hidden font-mono font-bold text-base tracking-wide" aria-hidden="true">
+              QOpenBB
+            </span>
+          )}
         </Link>
         {header && (
           <div className="@max-[100px]:flex-col flex items-center justify-center">

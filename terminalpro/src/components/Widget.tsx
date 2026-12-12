@@ -17,6 +17,7 @@ import RenderIfVisible from "./RenderIfVisible";
 import { useWidgetContext, WidgetProvider } from "./Widget.context";
 import Widgets, { getWidgetComponent, isAgGridWidget, type WidgetId } from "./Widgets";
 import ModelingWidget from "./Widgets/ModelingWidget";
+import AnnualReview from "./Widgets/EquityAnalysis/AnnualReview";
 
 const WidgetFallback = () => {
   const { renderRow0Params, renderBelowNavbarRows } = useWidgetParamsPositions(false);
@@ -133,6 +134,8 @@ export function WidgetComponent() {
 
   const endpointUrl = widget?.endpoint?.url;
   const cleanWidgetId = getCleanWidgetId(widget.widgetId, widget.connectionType);
+
+  if (cleanWidgetId === "sap_annual_review") return <AnnualReview />;
 
   if (cleanWidgetId === FCF_WIDGET || cleanWidgetId === SAVED_WIDGET) {
     return <ModelingWidget evaluator={cleanWidgetId === FCF_WIDGET} />;
