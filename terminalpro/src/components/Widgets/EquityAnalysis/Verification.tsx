@@ -8,9 +8,9 @@ const panels = [
       ["As first published", "operating"],
       ["Interest received in operations", "received"],
       ["Interest paid in operations", "paid"],
-      ["On FY2025 basis", "restated"],
+      ["Excluding operating interest", "restated"],
     ],
-    "Subtract both signed interest lines from the original amount. SAP moved receipts to investing and payments to financing in FY2025.",
+    "Subtract both signed interest lines from the original amount. Check the classification of receipts and payments in each linked report.",
   ],
   [
     "Share-based awards",
@@ -27,7 +27,7 @@ const panels = [
       ["Combined asset purchases", "capex"],
       ["Lease principal", "lease"],
     ],
-    "SAP combines tangible and intangible purchases. The method requires separate cash outflows and owned-asset depreciation.",
+    "Check for separate tangible and intangible cash outflows and depreciation of owned assets before using the combined amount.",
   ],
 ] as const;
 
@@ -81,7 +81,7 @@ function Steps({ row }: { row: Snapshot["checks"][number] }) {
   return (
     <details>
       <summary>Recalculate operating cash flow and awards · EUR m</summary>
-      <p>Operating cash flow on FY2025 basis</p>
+      <p>Operating cash flow excluding signed interest lines</p>
       <code>
         {amount(row.operating)} − ({amount(row.received)}) − ({amount(row.paid)}
         ) = {amount(row.restated)}
@@ -133,7 +133,7 @@ export function Verification({
   return (
     <section className="record">
       <h2>
-        <b>{"checks" in data ? "07" : "04"}</b>Withholding reasons{" "}
+        <b>{"checks" in data ? "07" : "04"}</b>Model decisions{" "}
         <small>Frozen {frozen}</small>
       </h2>
       {data.runs.map((r, i) => (
@@ -159,7 +159,7 @@ export function Verification({
             </p>
           )}
           <details>
-            <summary>Missing inputs and method decision</summary>
+            <summary>Inputs and method decision</summary>
             <Reasons text={r.reason} />
           </details>
           {r.rules.map((rule) => (
