@@ -49,7 +49,7 @@ function useTabWidgets() {
     if (layoutLength > 0) {
       useAppStore.getState().updateTabParams(tabId);
     }
-  }, [layoutLength]);
+  }, [layoutLength, tabId]);
 
   return { gridLayout: layoutMemo, isShared };
 }
@@ -66,7 +66,6 @@ export default function TabPage() {
   );
 
   const { gridLayout, isShared } = useTabWidgets();
-
 
   const hasLayout = !!gridLayout?.[currentTab];
 
@@ -149,6 +148,8 @@ export default function TabPage() {
         <AuthedAppNotFound />
       ) : (
         <TabProvider
+          key={JSON.stringify([id, currentTab])}
+          controlled
           currentTab={currentTab}
           tabId={id}
           layouts={currentGrid}

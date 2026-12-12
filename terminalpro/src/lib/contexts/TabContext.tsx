@@ -16,6 +16,7 @@ export type TabProviderProps = {
   tabId: string;
   layouts: Layout[];
   isShared?: boolean;
+  controlled?: boolean;
   setLayouts?: (layouts: Layout[]) => void;
   children: ReactNode;
 };
@@ -70,16 +71,19 @@ export function TabProvider(props: TabProviderProps) {
     if (tabId) updateTabData(tabId, { lastUpdated: Date.now() });
   }, [tabId]);
 
+  // Dashboard routes own their grid. Reusing the last tab's widget IDs makes
+  // the responsive grid synthesize 1x1 cells for every new child.
+  const activeLayouts = props.controlled ? layouts : internalLayouts;
   const propsMemo = useMemo(
     () => ({
       currentTab,
       tabId,
-      layouts: internalLayouts,
+      layouts: activeLayouts,
       isShared,
       setLayouts: setLayoutsCb,
       getWidget,
     }),
-    [currentTab, tabId, internalLayouts, isShared, setLayoutsCb, getWidget],
+    [currentTab, tabId, activeLayouts, isShared, setLayoutsCb, getWidget],
   );
 
   const childrenMemo = useMemo(() => children, [children]);
