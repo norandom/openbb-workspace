@@ -1,0 +1,24 @@
+.commodity-context {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.commodity-context button {
+  color: var(--cyan);
+  text-align: left;
+}
+.commodity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 5px;
+}
+.commodity-actions button {
+  padding: 3px 6px;
+  border: 1px solid var(--rule);
+  min-width: 0;
+  white-space: normal;
+}
+.commodity-context button:is(:hover, :focus-visible) {
+  background: var(--heading);
+  text-decoration: underline;
+}
