@@ -1,0 +1,84 @@
+.equity-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.equity-tools select,
+.equity-tools button {
+  background: var(--heading);
+  color: var(--cyan);
+  padding: 2px 6px;
+  max-width: 19ch;
+}
+.equity-tools button {
+  max-width: none;
+}
+.equity-tools button[aria-pressed="true"] {
+  color: var(--amber);
+  box-shadow: inset 0 -2px;
+}
+.equity-cohort {
+  margin-block: 4px;
+}
+.equity-ranks button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 10ch 1fr 11ch;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+  min-height: 24px;
+}
+.equity-ranks strong {
+  text-align: right;
+}
+.equity-ranks button:hover {
+  background: var(--heading);
+}
+.equity-cohort [data-rank="up"] {
+  color: var(--rise);
+}
+.equity-cohort [data-rank="down"] {
+  color: var(--fall);
+}
+.equity-axis {
+  position: relative;
+  height: 100%;
+}
+.equity-axis::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  border-left: 1px solid var(--muted);
+}
+.equity-axis i {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  height: 52%;
+  background: currentColor;
+}
+[data-rank="down"] .equity-axis i {
+  left: auto;
+  right: 50%;
+}
+.equity-gap {
+  display: inline-block;
+  margin-right: 12px;
+  color: var(--muted);
+}
+.equity-map {
+  display: flex;
+  min-height: 70px;
+}
+.equity-map button {
+  min-width: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 14%, var(--panel));
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
