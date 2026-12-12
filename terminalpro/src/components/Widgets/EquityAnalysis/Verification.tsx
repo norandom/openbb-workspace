@@ -129,9 +129,11 @@ function Reasons({ text }: { text: string }) {
 export function Verification({
   data,
   frozen,
+  unit,
 }: {
   data: Snapshot | USReview;
   frozen: string;
+  unit: string;
 }) {
   return (
     <section className="record">
@@ -178,7 +180,7 @@ export function Verification({
               <p>
                 Model residuals use the report less the house amount in{" "}
                 {data.unit.slice(0, 3)}. The table shows the opposite sign in{" "}
-                {data.unit.slice(0, 3)} millions.
+                {unit}.
               </p>
               <Reasons text={rule.observed} />
             </details>

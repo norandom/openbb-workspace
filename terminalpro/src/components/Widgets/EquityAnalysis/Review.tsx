@@ -299,6 +299,7 @@ export function Review(props: Props) {
         </div>
         {"checks" in data && <Ledgers checks={data.checks} billions={billions} unit={unit} />}
         <Verification
+          unit={unit}
           data={data}
           frozen={
             date(data.frozen) +
