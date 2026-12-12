@@ -196,6 +196,7 @@ export default function AgGridTable() {
         <div className={paired ? "qopenbb-chart-pair-layout" : "contents"}>
           {chartView && (
             <div className={paired ? "qopenbb-chart-pane" : "contents"}>
+              {paired && <h3 className="qopenbb-pane-heading"><span>01</span>Chart</h3>}
               <ChartViewElement />
             </div>
           )}
@@ -207,6 +208,7 @@ export default function AgGridTable() {
               "qopenbb-source-pane": paired,
             })}
           >
+            {paired && <h3 className="qopenbb-pane-heading"><span>02</span>Source observations</h3>}
             <AgGridProvider
               columnDefs={columnDefs}
               rowData={rowData}

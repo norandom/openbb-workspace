@@ -270,7 +270,8 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
 
     const layoutsMemo = useMemo(() => {
       let currentY = 0;
-      const mobileLayouts = layouts?.map((item) => {
+      // Saved array positions identify instances. Stack a copy in the visible reading order.
+      const mobileLayouts = layouts?.slice().sort((a, b) => a.y - b.y || a.x - b.x).map((item) => {
         const mobileItem = {
           ...item,
           x: 0,

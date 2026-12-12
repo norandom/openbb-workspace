@@ -73,8 +73,8 @@ function units({ unit, currency, scale }: CalendarRow["fields"][CalendarField]) 
 function chartOptions(row: CalendarRow, measure: ChartMeasure, display: ChartDisplay, theme: "light" | "dark"): EChartsOption {
   const { fields, unit } = measures[measure];
   const color = theme === "dark" ? "#e1e6ef" : "#263044";
-  const gridColor = theme === "dark" ? "#424b5d" : "#d8dde6";
-  const palette = theme === "dark" ? ["#86b9fc", "#f6a76c"] : ["#1767a9", "#a85b24"];
+  const gridColor = theme === "dark" ? "#2a3846" : "#cbd8e4";
+  const palette = theme === "dark" ? ["#51d6dc", "#ffb648"] : ["#007a85", "#a15c00"];
   const data = fields.flatMap((field, index) => {
     const mark = row.fields[field].mark;
     return mark ? [{
@@ -131,64 +131,66 @@ type RowProps = {
 function EarningsRow({ row, review, display, inspect, selection, detail }: RowProps) {
   const headingId = useId();
   return (
-    <article aria-labelledby={headingId} className="space-y-2 rounded border border-ds-border p-3">
-      <h3 id={headingId} className="body-sm-semibold">{rowTitle(row)}</h3>
+    <article aria-labelledby={headingId} className="events-review-release">
+      <h3 id={headingId} className="events-review-release-heading">{rowTitle(row)}</h3>
       {review && review.report.row !== row && <button type="button" className={controlClass}
         onClick={() => review.select(row)}>Check this release</button>}
       <details><summary className="cursor-pointer">Report metadata</summary>
-      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
+      <dl className="events-review-facts">
         <dt>Last updated</dt><dd>{row.lastUpdated ?? "Unknown"}</dd>
         <dt>Fiscal period</dt><dd>{row.fiscalPeriod === "unknown" ? "Unknown" : row.fiscalPeriod}</dd>
         <dt>Source timezone</dt><dd>{row.timezone === "unknown" ? "Unknown" : row.timezone}</dd>
         <dt>Confirmation status</dt><dd>{row.confirmationStatus === "unknown" ? "Unknown" : row.confirmationStatus}</dd>
       </dl></details>
-      <div className="@container grid gap-3">
+      <div className="events-review-measures">
         {measureKeys.map((measure) => (
-          <div key={measure} className="min-w-0">
-            <h4 className="body-sm-semibold">{measures[measure].unit}</h4>
-            {review?.report.row === row && <Variance row={row} measure={measure} finding={review.report.run?.results[measure]}
-              message={review.report.phase === "pending" ? "Independent model check pending." : review.report.reason} />}
-            <div className="grid items-start gap-3 @min-[48rem]:grid-cols-[minmax(0,1.618fr)_minmax(0,1fr)]">
+          <div key={measure} className="events-review-panel">
+            <h4 className="events-review-measure-heading">{measures[measure].unit}</h4>
+            <div className="events-review-comparison">
               {measures[measure].fields.some((field) => row.fields[field].mark !== null) &&
                 <MeasureChart row={row} measure={measure} display={display[measure]} />}
-              <table className="w-full text-left" aria-label={`${measures[measure].title} figures · ${rowTitle(row)}`}>
-                <thead><tr><th scope="col">Measure</th><th scope="col">Reported figure</th></tr></thead>
-                <tbody>
-                {measures[measure].fields.map((field) => {
-                  const text = row.fields[field].mark?.exactText ?? "Missing";
-                  return (
-                    <tr key={field}>
-                      <th scope="row" className="align-top">{labels[field]}</th>
-                      <td>
-                        <button
-                          type="button"
-                          className={`${controlClass} max-w-full break-all text-left`}
-                          aria-label={`${labels[field]} ${text} · ${rowTitle(row)} · inspect source`}
-                          aria-expanded={selection === field}
-                          onClick={(event) => inspect(row, field, event.currentTarget)}
-                        >
-                          {text}
-                        </button>
-                        <p className="text-ds-text-caption">{units(row.fields[field])}</p>
-                      </td>
-                    </tr>
-                  );
-                })}
-                </tbody>
-              </table>
+              <div className="events-review-figures">
+                <table aria-label={`${measures[measure].title} figures · ${rowTitle(row)}`}>
+                  <thead><tr><th scope="col">Measure</th><th scope="col">Source figure</th></tr></thead>
+                  <tbody>
+                    {measures[measure].fields.map((field) => {
+                      const text = row.fields[field].mark?.exactText ?? "Missing";
+                      return (
+                        <tr key={field}>
+                          <th scope="row" className="align-top">{labels[field]}</th>
+                          <td>
+                            <button
+                              type="button"
+                              className={`${controlClass} events-review-value`}
+                              aria-label={`${labels[field]} ${text} · ${rowTitle(row)} · inspect source`}
+                              aria-expanded={selection === field}
+                              onClick={(event) => inspect(row, field, event.currentTarget)}
+                            >
+                              {text}
+                            </button>
+                            <p className="text-ds-text-caption">{units(row.fields[field])}</p>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {review?.report.row === row && <Variance row={row} measure={measure} finding={review.report.run?.results[measure]}
+                  message={review.report.phase === "pending" ? "Independent model check pending." : review.report.reason} />}
+                {measures[measure].fields.some((field) => field === selection) && detail}
+              </div>
             </div>
           </div>
         ))}
       </div>
-      {detail}
     </article>
   );
 }
 
 function Variance({ row, measure, finding, message }: { row: CalendarRow; measure: ChartMeasure; finding?: Finding; message?: string }) {
-  if (!finding?.value) return <p>Variance withheld · {finding?.reason ?? message}</p>;
+  if (!finding?.value) return <p className="events-review-variance">Variance withheld · {finding?.reason ?? message}</p>;
   const [actual, estimate] = measures[measure].fields;
-  return <div className="rounded border-l-2 border-ds-border px-3 py-1">
+  return <div className="events-review-variance">
     <p className="font-semibold">{finding.outcome} · {formatVariance(finding.value)}</p>
     <p className="text-ds-text-caption">Actual {row.fields[actual].mark?.exactText} − FMP estimate {row.fields[estimate].mark?.exactText} = {finding.value}
       {" · "}{units(row.fields[actual])}</p>
@@ -224,7 +226,7 @@ function SourceDetail({ row, field, projection, onClose }: {
       ref={detail}
       tabIndex={-1}
       aria-labelledby={heading}
-      className="rounded border border-ds-border p-3 focus:outline focus:outline-2"
+      className="events-review-evidence focus:outline focus:outline-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.stopPropagation();
@@ -232,7 +234,7 @@ function SourceDetail({ row, field, projection, onClose }: {
       }}
     >
       <h4 id={heading} className="body-sm-semibold">{labels[field]} source · {rowTitle(row)}</h4>
-      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 break-words">
+      <dl className="events-review-facts">
         <dt>Source</dt><dd>FMP · {endpoint}</dd>
         <dt>Listing</dt><dd>{row.symbol}</dd>
         <dt>Report date</dt><dd>{row.reportDate}</dd>
@@ -271,7 +273,7 @@ function calendarStatus(state: EarningsProps["state"], projection: CalendarProje
 function CalendarScope({ state, projection, symbol }: Pick<EarningsProps, "state" | "projection" | "symbol">) {
   const dates = "scope" in state ? state.scope.query.parameters : undefined;
   return (
-    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3">
+    <dl className="events-review-facts">
       <dt>Selected listing</dt><dd>{symbol}</dd>
       {dates && <><dt>Effective calendar window</dt><dd>{dates.start_date} to {dates.end_date} inclusive</dd></>}
       <dt>Source-order cap</dt><dd>{projection?.limit ?? 250} matching rows</dd>
@@ -332,32 +334,34 @@ export function Earnings({ state, projection, symbol, review, display, onDisplay
   }
 
   return (
-    <section className="space-y-3" aria-label="FMP earnings calendar">
-      <h2 id={id} ref={heading} tabIndex={-1} className="body-md-semibold focus:outline focus:outline-2">Compare reported earnings with estimates</h2>
-      <details><summary className="cursor-pointer">Calendar coverage and retrieval</summary>
-        <CalendarScope state={state} projection={current} symbol={symbol} />
-        <p>FMP supplies the report date. Estimate vintage and EPS accounting basis are unconfirmed.</p>
-      </details>
-      <p role="status">{calendarStatus(state, current, symbol)}</p>
-      {state.status === "failure" && state.retryable && (
-        <button type="button" className={controlClass} onClick={onRetry}>Retry FMP earnings calendar</button>
-      )}
-      {review?.report.phase === "unavailable" && <button type="button" className={controlClass}
-        onClick={review.retry}>Retry model check</button>}
-      <DisplayControls display={display} onDisplayChange={onDisplayChange} />
-      {current?.rows.map((row) => (
-        <EarningsRow
-          key={rowKey(row)}
-          row={row}
-          review={review}
-          display={display}
-          inspect={inspect}
-          selection={selectedRow === row ? inspection?.field : undefined}
-          detail={selectedRow === row && inspection && (
-            <SourceDetail row={row} field={inspection.field} projection={current} onClose={() => setInspection(undefined)} />
-          )}
-        />
-      ))}
+    <section className="events-review-panel" aria-label="FMP earnings calendar">
+      <h2 id={id} ref={heading} tabIndex={-1} className="events-review-heading focus:outline focus:outline-2">Compare reported earnings with estimates</h2>
+      <div className="events-review-body">
+        <details><summary className="cursor-pointer">Calendar coverage and retrieval</summary>
+          <CalendarScope state={state} projection={current} symbol={symbol} />
+          <p>FMP supplies the report date. Estimate vintage and EPS accounting basis are unconfirmed.</p>
+        </details>
+        <p role="status">{calendarStatus(state, current, symbol)}</p>
+        {state.status === "failure" && state.retryable && (
+          <button type="button" className={controlClass} onClick={onRetry}>Retry FMP earnings calendar</button>
+        )}
+        {review?.report.phase === "unavailable" && <button type="button" className={controlClass}
+          onClick={review.retry}>Retry model check</button>}
+        <DisplayControls display={display} onDisplayChange={onDisplayChange} />
+        {current?.rows.map((row) => (
+          <EarningsRow
+            key={rowKey(row)}
+            row={row}
+            review={review}
+            display={display}
+            inspect={inspect}
+            selection={selectedRow === row ? inspection?.field : undefined}
+            detail={selectedRow === row && inspection && (
+              <SourceDetail row={row} field={inspection.field} projection={current} onClose={() => setInspection(undefined)} />
+            )}
+          />
+        ))}
+      </div>
     </section>
   );
 }

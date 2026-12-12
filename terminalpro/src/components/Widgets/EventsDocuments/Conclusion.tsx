@@ -106,18 +106,20 @@ export function Conclusion({ snapshot, report }: { snapshot: EventsDocumentsSnap
     <section
       aria-label="Conclusion"
       tabIndex={0}
-      className="space-y-3 outline-offset-2 focus-visible:outline focus-visible:outline-2"
+      className="events-review-panel outline-offset-2 focus-visible:outline focus-visible:outline-2"
     >
-      <h2 id={id} className="body-md-semibold">Conclude the earnings review</h2>
-      <Assessment report={report} />
-      <p role="status" aria-live="polite" aria-atomic="true">
-        <strong>{status}</strong> · {usableCount} of 4 FMP inputs have usable evidence.
-      </p>
-      <p>Results share the selected company context. Each input covers its own effective query.</p>
-      <details><summary className="cursor-pointer">Inspect evidence by source</summary>
-      <ul className="space-y-3">
-        {(Object.keys(titles) as Slot[]).map((slot) => <InputSummary key={slot} input={inputs[slot]} slot={slot} />)}
-      </ul></details>
+      <h2 id={id} className="events-review-heading">Conclude the earnings review</h2>
+      <div className="events-review-body">
+        <Assessment report={report} />
+        <p role="status" aria-live="polite" aria-atomic="true">
+          <strong>{status}</strong> · {usableCount} of 4 FMP inputs have usable evidence.
+        </p>
+        <p>Results share the selected company context. Each input covers its own effective query.</p>
+        <details><summary className="cursor-pointer">Inspect evidence by source</summary>
+        <ul className="space-y-3">
+          {(Object.keys(titles) as Slot[]).map((slot) => <InputSummary key={slot} input={inputs[slot]} slot={slot} />)}
+        </ul></details>
+      </div>
     </section>
   );
 }

@@ -166,38 +166,40 @@ function DocumentStep({
   const query = <QueryContext symbol={scope?.query.parameters.symbol ?? choices.symbol} bounds={bounds} />;
   const source = projection && <ReceiptContext receipt={projection.receipt} />;
   return (
-    <section aria-labelledby={titleId} className="min-w-0 space-y-3 border-b border-ds-border pb-3 text-sm">
-      <h2 id={titleId} ref={heading} tabIndex={-1} className="font-semibold outline-offset-2 focus:outline">
+    <section aria-labelledby={titleId} className="events-review-document">
+      <h2 id={titleId} ref={heading} tabIndex={-1} className="events-review-measure-heading focus:outline">
         {titles[kind]} · FMP
       </h2>
-      <details>
-        <summary className="cursor-pointer">Query and source details</summary>
-        {query}
-        {source}
-      </details>
-      <ResultStatus state={state} projection={projection} bounds={bounds} retry={() => {
-        heading.current?.focus();
-        onRetry(kind);
-      }} />
-      <CompanyDocuments
-        kind={kind}
-        contextKey={String(scope?.generation ?? state.status)}
-        provider="FMP"
-        rows={projection?.items ?? []}
-        detailContext={(ordinal) => <><p>Source row {ordinal + 1}</p>{query}{source}</>}
-        focusFallback={heading}
-        emptyMessage={null}
-      />
+      <div className="events-review-body">
+        <details>
+          <summary className="cursor-pointer">Query and source details</summary>
+          {query}
+          {source}
+        </details>
+        <ResultStatus state={state} projection={projection} bounds={bounds} retry={() => {
+          heading.current?.focus();
+          onRetry(kind);
+        }} />
+        <CompanyDocuments
+          kind={kind}
+          contextKey={String(scope?.generation ?? state.status)}
+          provider="FMP"
+          rows={projection?.items ?? []}
+          detailContext={(ordinal) => <><p>Source row {ordinal + 1}</p>{query}{source}</>}
+          focusFallback={heading}
+          emptyMessage={null}
+        />
+      </div>
     </section>
   );
 }
 
 export default function Documents({ snapshot }: { snapshot: EventsDocumentsSnapshot }) {
   return (
-    <>
+    <div className="events-review-documents">
       <DocumentStep kind="filings" state={snapshot.slots.filings} choices={snapshot.controls.choices} onRetry={snapshot.onRetry} />
       <DocumentStep kind="transcript" state={snapshot.slots.transcript} choices={snapshot.controls.choices} onRetry={snapshot.onRetry} />
       <DocumentStep kind="news" state={snapshot.slots.news} choices={snapshot.controls.choices} onRetry={snapshot.onRetry} />
-    </>
+    </div>
   );
 }

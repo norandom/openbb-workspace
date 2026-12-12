@@ -13,6 +13,7 @@ import { Conclusion } from "./Conclusion";
 import { Controls } from "./Controls";
 import Documents from "./Documents";
 import { Earnings } from "./Earnings";
+import "./review.css";
 
 export default function EventsDocumentsStory() {
   const { widget, activeDashboardId, isShared, isPreview } = useWidgetContext();
@@ -21,8 +22,7 @@ export default function EventsDocumentsStory() {
   const valid = validStorySource(widget, source);
   return (
     <DraggableCard title="Events and Documents">
-      <div className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-3 text-ds-text-body">
-
+      <div className="events-review">
         {valid
           ? <StoryInstance key={JSON.stringify([widget.id, valid.id, owner, activeDashboardId, isShared, isPreview])}
               source={valid} owner={owner} />
@@ -98,18 +98,18 @@ function StoryViews({ controller }: { controller: EventsDocumentsController }) {
   const review = useVariance(calendar, isShared || isPreview ? undefined : owner);
   return (
     <>
-      <header>
-        <p className="text-ds-text-caption">{controls.choices.symbol} · Report window {controls.choices.calendar.start_date} to {controls.choices.calendar.end_date}</p>
-        <h2 className="text-xl font-semibold">Earnings Review</h2>
+      <header className="events-review-context">
+        <p><b>{controls.choices.symbol}</b> · FMP · Report window {controls.choices.calendar.start_date} to {controls.choices.calendar.end_date}</p>
+        <h2>Earnings Review</h2>
         <p>Where did reported EPS and revenue beat or miss the FMP estimate?</p>
       </header>
       <Controls {...controls} />
       <Earnings state={slots.calendar} projection={calendar} symbol={controls.choices.symbol}
         review={review} display={controls.choices.charts} onDisplayChange={controls.onChartDisplayChange}
         onRetry={() => onRetry("calendar")} />
-      <section aria-label="Corroborate the release" className="space-y-3">
-        <h2 className="text-lg font-semibold">Corroborate the release</h2>
-        <p>Read the filing and call for the reported period. News covers the selected publication window.</p>
+      <section aria-label="Corroborate the release" className="events-review-panel">
+        <h2 className="events-review-heading">Corroborate the release</h2>
+        <p className="events-review-note">Read the filing and call for the reported period. News covers the selected publication window.</p>
         <Documents snapshot={snapshot} />
       </section>
       <Conclusion snapshot={snapshot} report={review.report} />

@@ -102,10 +102,10 @@ function QueryControls<K extends Slot>({ slot, bounds, issue, apply }: QueryCont
 export function Controls(props: ControlsProps) {
   const { choices, issues, onApplyBounds } = props;
   return (
-    <div className="space-y-3">
+    <div className="events-review-panel">
       <details>
-        <summary className="cursor-pointer font-semibold">Select issuer and report window</summary>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <summary className="events-review-heading">Select issuer and report window</summary>
+        <div className="events-review-control-grid">
           <CompanyControls {...props} />
           <button type="button" className={fieldClass + " self-start justify-self-start"} onClick={props.onHistoricalReview}>
             Review Microsoft’s July 30, 2025 release

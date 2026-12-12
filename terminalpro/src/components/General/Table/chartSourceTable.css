@@ -26,3 +26,32 @@
     grid-template-rows: minmax(0, 25fr) minmax(0, 15fr);
   }
 }
+
+.qopenbb-chart-pair-layout {
+  gap: 6px;
+}
+.qopenbb-chart-pair .qopenbb-chart-pane,
+.qopenbb-chart-pair .qopenbb-source-pane {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--q-rule);
+  background: var(--q-panel);
+}
+.qopenbb-pane-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 9px;
+  background: var(--q-heading);
+  border-bottom: 1px solid var(--q-rule);
+  color: var(--q-text);
+  font: 600 13px/18px Arial, sans-serif;
+}
+.qopenbb-pane-heading span {
+  font: 12px/18px var(--q-mono);
+  color: var(--q-amber);
+}
+.qopenbb-source-pane .qopenbb-pane-heading span {
+  color: var(--q-cyan);
+}

@@ -191,7 +191,7 @@ export const AgChartDarkTheme = {
   baseTheme: "ag-default-dark",
   overrides: defaultOverrides,
   params: {
-    backgroundColor: "#151518",
+    backgroundColor: "#0e151d",
   },
 } as AgChartTheme<any, GridChartContext>;
 
