@@ -93,12 +93,23 @@
   height: 27px;
 }
 .monitor-row td:nth-child(2) {
+  position: relative;
   width: 32%;
   max-width: 0;
+}
+.monitor-row td:nth-child(2) > span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.monitor-row:focus-within td:nth-child(2) {
+/* Revealing or dismissing a long name must keep every row under its pointer until release. */
+.monitor-row:has(button:focus-visible) td:nth-child(2) > span {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  background: var(--panel);
+  padding: 4px 8px;
+  pointer-events: none;
   white-space: normal;
   overflow-wrap: anywhere;
 }
