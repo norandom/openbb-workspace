@@ -2,6 +2,7 @@ import { lazy } from "react";
 import { WidgetDataProcessors } from "~/components/Widgets/dataProcessors";
 import { BLOCKED_WIDGET_IDS } from "~/lib/constants";
 import { RESEARCH_STORY_ID } from "~/lib/modeling/storyState";
+import type { MONITOR_WIDGET } from "~/lib/monitor/state";
 import type { WidgetsIds } from "~/lib/utils/widget";
 import { EVENTS_DOCUMENTS_STORY_ID } from "~/utils/nativeStorySchema";
 import type { WidgetT } from "../types";
@@ -320,7 +321,10 @@ export const WidgetComponentMap = {
   ...NonAgGridComponents,
 };
 
-type KnownWidgetId = keyof typeof WidgetComponentMap | WidgetsIds;
+type KnownWidgetId =
+  | keyof typeof WidgetComponentMap
+  | WidgetsIds
+  | typeof MONITOR_WIDGET;
 export type WidgetId<T = KnownWidgetId> = T extends KnownWidgetId ? T : string;
 
 export type WidgetComponentMapT = {

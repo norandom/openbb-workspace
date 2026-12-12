@@ -19,8 +19,8 @@ import { useWidgetContext, WidgetProvider } from "./Widget.context";
 import Widgets, { getWidgetComponent, isAgGridWidget, type WidgetId } from "./Widgets";
 import AnnualReview from "./Widgets/EquityAnalysis/AnnualReview";
 import ModelingWidget from "./Widgets/ModelingWidget";
-import { IssuerBoundary, IssuerDefaults } from "./Widgets/Monitor/IssuerBoundary";
-import { Surface } from "./Widgets/Monitor/Surface";
+import { Host } from "./Widgets/Monitor/Host";
+import { IssuerDefaults } from "./Widgets/Monitor/IssuerBoundary";
 
 const WidgetFallback = () => {
   const { renderRow0Params, renderBelowNavbarRows } = useWidgetParamsPositions(false);
@@ -136,11 +136,7 @@ export function WidgetComponent() {
   }
 
   if (widget.widgetId === MONITOR_WIDGET && widget.type === MONITOR_WIDGET) {
-    return (
-      <IssuerBoundary>
-        <Surface instanceId={widget.id} />
-      </IssuerBoundary>
-    );
+    return <Host instanceId={widget.id} />;
   }
 
   const endpointUrl = widget?.endpoint?.url;
@@ -171,6 +167,7 @@ export function WidgetComponent() {
 
   if (
     cleanWidgetId.startsWith("ag_grid_file") &&
+    endpointUrl &&
     FILE_EXTENSIONS.some((ext) => endpointUrl.endsWith(ext))
   ) {
     return endpointUrl.endsWith(".pdf") ? (

@@ -6,7 +6,9 @@ import EmptyDashboardCTA from "~/components/General/EmptyDashboardCTA";
 import SearchResultsNotFound from "~/components/General/SearchResultsNotFound";
 import GridLayout from "~/components/GridLayout";
 import { WidgetWrapper } from "~/components/Widget";
+import { RepairMonitor } from "~/components/Widgets/Monitor/Surface";
 import { TabProvider } from "~/lib/contexts/TabContext";
+import { monitorRoute } from "~/lib/monitor/workspace";
 import { type GridData, useAppStore, useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
 import { useThemeStore } from "~/lib/state/theme";
@@ -15,7 +17,7 @@ import { resolveInnerTabParams } from "~/lib/utils";
 import AuthedAppNotFound from "./AuthedAppNotFound";
 
 function useTabWidgets() {
-  const { id } = useParams();
+  const { id = "" } = useParams();
 
   const tabId = useMemo(() => id, [id]);
 
@@ -55,22 +57,35 @@ function useTabWidgets() {
 }
 
 export default function TabPage() {
-  const { id } = useParams();
+  const { id = "" } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const lastInnerTab = useShallowAppStore((state) => state?.getLastInnerTab(id));
 
-  const currentTab = useMemo(
-    () => searchParams.get("tab") || lastInnerTab || "",
-    [lastInnerTab, searchParams.get("tab")],
-  );
-
   const { gridLayout, isShared } = useTabWidgets();
+  const localRoute = useShallowAppStore((state) =>
+    isShared ? undefined : monitorRoute(state.items?.[id]?.data, searchParams),
+  );
+  const sharedRoute = useShallowSharedAppStore((state) =>
+    isShared ? monitorRoute(state.sharedItems?.[id]?.data, searchParams) : undefined,
+  );
+  const monitor = isShared ? sharedRoute : localRoute;
+  const currentTab =
+    monitor?.active.tab_id ?? (searchParams.get("tab") || lastInnerTab || "");
+  const invalid = monitor === null;
+  const canonical = !!monitor && !searchParams.has("tab");
 
   const hasLayout = !!gridLayout?.[currentTab];
 
   useEffect(() => {
-    if (hasLayout) return;
+    if (invalid) return;
+    if (canonical) {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", currentTab);
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    if (hasLayout || !gridLayout) return;
 
     const nextParams = resolveInnerTabParams({
       gridLayout,
@@ -81,11 +96,20 @@ export default function TabPage() {
     // `null` means the URL already matches — navigating anyway would push a
     // duplicate history entry on every pass and trip the browser's navigation throttle.
     if (nextParams) setSearchParams(nextParams, { replace: true });
-  }, [hasLayout, gridLayout, currentTab, lastInnerTab, searchParams, setSearchParams]);
+  }, [
+    invalid,
+    canonical,
+    hasLayout,
+    gridLayout,
+    currentTab,
+    lastInnerTab,
+    searchParams,
+    setSearchParams,
+  ]);
 
   const currentGrid = useMemo(
-    () => (gridLayout?.[currentTab] || []) as Layout[],
-    [gridLayout?.[currentTab]],
+    () => (invalid ? [] : gridLayout?.[currentTab] || []) as Layout[],
+    [invalid, gridLayout?.[currentTab]],
   );
 
   // GridLayout owns breakpoint geometry. Child data-grid props override it during resize.
@@ -97,6 +121,7 @@ export default function TabPage() {
     }, new Map<string, GridData>());
 
     return Array.from(uniqueGrid.values()).map((l) => {
+      if (!l.i) return null;
       return (
         <div
           key={l.i}
@@ -107,7 +132,7 @@ export default function TabPage() {
         </div>
       );
     });
-  }, [currentGrid]);
+  }, [currentGrid, id]);
 
   const emptyDashMemo = useMemo(() => {
     return isShared ? (
@@ -144,7 +169,9 @@ export default function TabPage() {
   const noLayout = gridLayout === undefined;
   return useMemo(
     () =>
-      noLayout ? (
+      invalid ? (
+        <RepairMonitor />
+      ) : noLayout ? (
         <AuthedAppNotFound />
       ) : (
         <TabProvider
@@ -158,6 +185,6 @@ export default function TabPage() {
           {gridLayoutRootMemo}
         </TabProvider>
       ),
-    [currentTab, currentGrid, gridLayoutRootMemo, id, isShared, noLayout],
+    [invalid, currentTab, currentGrid, gridLayoutRootMemo, id, isShared, noLayout],
   );
 }

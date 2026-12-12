@@ -83,8 +83,11 @@
   overflow: auto;
   display: grid;
   padding-inline: 6px;
-  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
-  grid-template-rows: max-content minmax(208px, 270fr) 174px minmax(174px, 218fr) 32px;
+  grid-template-columns: minmax(0, var(--monitor-left)) minmax(0, var(--monitor-right));
+  grid-template-rows: max-content minmax(208px, var(--monitor-history)) 174px minmax(
+      174px,
+      var(--monitor-lower)
+    ) 32px;
   grid-template-areas: "controls controls" "monitor history" "monitor source" "context verify" "footer footer";
   gap: 6px;
 }

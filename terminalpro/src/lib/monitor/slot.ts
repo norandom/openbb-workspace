@@ -36,7 +36,7 @@ export type MonitorSlot = {
 
 export function monitorSlot(
   raw: unknown,
-  currentTab: string,
+  currentTab?: string,
 ): MonitorSlot | null | undefined {
   if (!raw || typeof raw !== "object") return;
   const data = raw as { template?: unknown; widgets?: unknown };
@@ -77,7 +77,11 @@ export function monitorSlot(
   }
   const result = savedMonitor.safeParse({ ...shared, views });
   if (!result.success) return null;
-  const active = result.data.views.find((view) => view.tab_id === currentTab);
+  const active = result.data.views.find((view) =>
+    currentTab === undefined
+      ? view.role === result.data.active_role
+      : view.tab_id === currentTab,
+  );
   return active
     ? { navId: nav.id, active, state: { ...result.data, active_role: active.role } }
     : null;

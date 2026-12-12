@@ -3,6 +3,7 @@ import type { MonitorSlot } from "~/lib/monitor/slot";
 import { type Controls, Popover, Strip } from "./Controls";
 import { useCommands } from "./focus";
 import { actions } from "./keys";
+import { arrangement, type Position, usePosition } from "./position";
 import {
   instrumentLabel,
   type MonitorRow,
@@ -29,6 +30,7 @@ type Props = Controls & {
   instanceId: string;
   market?: MarketView;
   rows?: readonly MonitorRow[];
+  pendingIds?: readonly string[];
   sources?: readonly SourceRow[];
   source?: ReactNode;
   controls?: ReactNode;
@@ -39,11 +41,13 @@ type Props = Controls & {
   footer?: ReactNode;
   onEvidence?: (kind: keyof typeof actions) => void;
   onSelect?: (id: string) => void;
+  onPosition?: (value: Position) => void;
 };
 
 function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
   const { active } = slot;
   const state = useCommands(active.widget_id, active.view.last_focus, props);
+  usePosition(state.root, active.view, props.onPosition);
 
   const { selected, members } = active.view;
   const { onEvidence } = props;
@@ -51,7 +55,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
   const evidence = useId();
   const rows =
     props.rows ??
-    members.map((id) => ({
+    (props.pendingIds ?? members).map((id) => ({
       id,
       group: "",
       name: "—",
@@ -65,6 +69,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
     <section
       ref={state.root}
       className="monitor-surface"
+      style={arrangement(active.view.desktop)}
       aria-label={active.role}
       data-role={active.role}
       data-focus={state.focused}

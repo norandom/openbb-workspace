@@ -199,7 +199,7 @@ export function macroView(
   input: ViewInput & { verifiedMacro?: VerifiedMacro },
 ): MarketView {
   const { request } = input;
-  const items = request.members.map((id) => series(input, id));
+  const items = request.active.map((id) => series(input, id));
   const selected = items.find((item) => item.row.id === request.selected);
   return {
     rows: items.map((item) => item.row),
