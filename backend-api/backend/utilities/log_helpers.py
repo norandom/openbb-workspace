@@ -158,6 +158,10 @@ def setup_logging(settings: "Settings") -> None:
         }
     ]
 
+    # The middleware records route templates. Server access lines include raw queries.
+    for name in ("uvicorn.access", "gunicorn.access"):
+        logging.getLogger(name).disabled = True
+
     intercept_handler = InterceptHandler()
     logging.root.setLevel(settings.LOG_LEVEL)
 

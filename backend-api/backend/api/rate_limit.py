@@ -2,7 +2,6 @@
 
 from fastapi import Request
 from fastapi.security.utils import get_authorization_scheme_param
-from loguru import logger
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
@@ -13,21 +12,12 @@ settings.setup_logging()
 storage_uri = None if settings.is_test() else settings.get_redis_url()
 
 
-logger.info(f"Initializing rate limiter with storage_uri: {storage_uri}")
+def rate_limit_key(request: Request) -> str:
+    """Preserve the proxy address fallback without logging request headers."""
+    return request.headers.get("x-forwarded-for") or get_remote_address(request)
 
 
-def get_remote_address_w_logging(request: Request) -> str:
-    """Log rate limit information for debugging."""
-    ip = get_remote_address(request)
-    x_forwarded_for = request.headers.get("x-forwarded-for", None)
-    logger.info(
-        f"Rate limit check - IP: {ip}, User-Agent: {request.headers.get('User-Agent')}"
-    )
-    logger.info(f"Request headers: {dict(request.headers)}")
-    return x_forwarded_for or ip
-
-
-limiter = Limiter(key_func=get_remote_address_w_logging, storage_uri=storage_uri)
+limiter = Limiter(key_func=rate_limit_key, storage_uri=storage_uri)
 LIMIT_DEFAULT = "50/minute"
 LIMIT_FEW = "10/minute"
 

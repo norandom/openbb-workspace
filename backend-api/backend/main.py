@@ -29,7 +29,7 @@ from api.email import EmailService
 from api.events.role_permission_events import init_audit_listeners
 from api.models import Entity
 from api.rate_limit import LIMIT_DEFAULT, exempt_user_agent, limiter
-from api.request_logging import log_requests
+from api.request_logging import log_requests, route_template
 from api.worker_tasks import start_background_tasks
 from routers import (
     admin,
@@ -145,13 +145,13 @@ if stripe_lite is not None and not config.settings.is_onprem():
 
 @app.exception_handler(Exception)
 async def api_exception_handler(request: Request, exc: Exception):
-    helpers.add_log(request.url.path, str(exc), 500, request.method)
+    helpers.add_log(route_template(request), "Request failed", 500, request.method)
     extras = dict(
         method=request.method,
-        path=request.url.path,
+        path=route_template(request),
         status_code=499,
     )
-    logger.bind(**extras).exception(exc)
+    logger.bind(**extras).error("Request failed")
     return JSONResponse(
         status_code=499, content={"detail": "unexpected error", "status": 499}
     )
@@ -159,13 +159,13 @@ async def api_exception_handler(request: Request, exc: Exception):
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
-    helpers.add_log(request.url.path, exc.detail, exc.status_code, request.method)
+    helpers.add_log(route_template(request), "HTTP error", exc.status_code, request.method)
     extras = dict(
         method=request.method,
-        path=request.url.path,
+        path=route_template(request),
         status_code=exc.status_code,
     )
-    logger.bind(**extras).exception(exc)
+    logger.bind(**extras).error("Request failed")
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.detail, "status": exc.status_code},
@@ -173,26 +173,16 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: HTTPException):
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    logger.bind(
+        method=request.method,
+        path=route_template(request),
+        status_code=422,
+    ).warning("Request validation failed")
+    errors = exc.errors()
     detail = "Error extracting validation details"
-    try:
-        extras = dict(
-            method=request.method,
-            path=request.url.path,
-            status_code=422,
-        )
-        logger.bind(**extras).exception(exc)
-
-        if not getattr(request, "_stream_consumed", False):
-            body = await request.body()
-            decoded = body.decode("utf-8")
-            if decoded:
-                logger.bind(**extras).error(f"\nRequest body: {decoded}")
-
-        error = exc.errors()[0]  # type: ignore
-        detail = error["msg"].replace("Value error, ", "")
-    except Exception as log_exc:
-        logger.bind(**extras).exception(log_exc)
+    if errors and isinstance(errors[0].get("msg"), str):
+        detail = errors[0]["msg"].replace("Value error, ", "")
 
     return JSONResponse(status_code=422, content={"detail": detail, "status": 422})
 

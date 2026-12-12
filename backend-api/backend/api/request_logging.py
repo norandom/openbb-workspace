@@ -12,6 +12,11 @@ from api import auth_helpers
 from api.context import session_token_ctx
 
 
+def route_template(request: Request) -> str:
+    """Keep path parameters and unmatched request targets out of both log sinks."""
+    return getattr(request.scope.get("route"), "path", "<unmatched>")
+
+
 async def log_requests(request: Request, call_next):
     start_time = time()
 
@@ -30,14 +35,14 @@ async def log_requests(request: Request, call_next):
 
     try:
         response: Response = await call_next(request)
-    except Exception as exc:
+    except Exception:
         process_time = (time() - start_time) * 1000
         logger.bind(
             method=request.method,
-            path=request.url.path,
+            path=route_template(request),
             status_code=500,
             response_time=process_time,
-        ).exception(exc)
+        ).error("Request failed")
         return JSONResponse(
             status_code=400,
             content={"detail": "unexpected error", "status": 400},
@@ -51,13 +56,13 @@ async def log_requests(request: Request, call_next):
     response.headers["X-Process-Time"] = str(process_time)
     extras = dict(
         method=request.method,
-        path=request.url.path,
+        path=route_template(request),
         status_code=response.status_code,
         response_time=process_time,
     )
     if request.method != "OPTIONS":
         logger.info(
-            f'"{request.method} path={request.url.path} completed_in={process_time:.2f}ms" {response.status_code}',  # noqa: E501
+            '"{method} path={path} completed_in={response_time:.2f}ms" {status_code}',
             **extras,
         )
 
