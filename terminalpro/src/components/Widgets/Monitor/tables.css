@@ -92,3 +92,13 @@
 .monitor-source-row {
   height: 27px;
 }
+.monitor-row td:nth-child(2) {
+  width: 32%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.monitor-row:focus-within td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

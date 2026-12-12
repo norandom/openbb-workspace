@@ -1,0 +1,40 @@
+.macro-changes,
+.macro-detail {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.macro-detail,
+.macro-changes thead {
+  color: var(--muted);
+}
+.macro-changes button {
+  color: var(--cyan);
+  font-weight: bold;
+}
+.macro-changes table {
+  margin-block: 6px;
+}
+.macro-changes tr > :last-child {
+  text-align: right;
+}
+.macro-changes tbody th {
+  color: var(--amber);
+}
+.macro-changes tbody tr > * {
+  height: 26px;
+  border-top: 1px solid var(--rule);
+}
+.macro-changes > button {
+  margin-right: 12px;
+}
+.macro-changes > button[aria-pressed="true"] {
+  color: var(--amber);
+  text-decoration: underline;
+}
+.macro-changes .macro-tenors {
+  table-layout: fixed;
+}
+.macro-changes .macro-tenors tr > * {
+  text-align: center;
+  color: inherit;
+}

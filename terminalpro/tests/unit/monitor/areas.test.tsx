@@ -111,3 +111,29 @@ it("displays short listing symbols while preserving the venue-qualified selectio
   fireEvent.click(screen.getByRole("button", { name: "MSFT" }));
   expect(onSelect).toHaveBeenCalledWith(id);
 });
+
+it("keeps the series institution in the chart heading with the active role's own context", () => {
+  render(
+    <SlotContext.Provider value={slot}>
+      <Surface
+        instanceId={slot.active.widget_id}
+        market={{
+          rows,
+          heading: "DFII10 · Board of Governors",
+          detail: "Daily series",
+          context: "Like-unit changes",
+          contextTitle: "Rate changes",
+          watchlistTitle: "Rates and conditions",
+          footer: "Source attribution",
+        }}
+      />
+    </SlotContext.Provider>,
+  );
+  expect(
+    screen.getByRole("heading", { name: /DFII10 · Board of Governors/ }),
+  ).toBeVisible();
+  expect(screen.getByRole("heading", { name: /Rate changes/ })).toBeVisible();
+  expect(screen.getByText("Daily series")).toBeVisible();
+  expect(screen.getByText("Source attribution")).toBeVisible();
+  expect(screen.getByText("Test 5")).toBeVisible();
+});

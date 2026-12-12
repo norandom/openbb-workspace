@@ -10,6 +10,7 @@ import {
   SourceTable,
   Watchlist,
 } from "./Tables";
+import type { MarketView } from "./view";
 import "./commands.css";
 import "./surface.css";
 import "./tables.css";
@@ -26,6 +27,7 @@ export function RepairMonitor() {
 
 type Props = Controls & {
   instanceId: string;
+  market?: MarketView;
   rows?: readonly MonitorRow[];
   sources?: readonly SourceRow[];
   source?: ReactNode;
@@ -85,7 +87,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         <a href={`#${evidence}`}>Evidence ↓</a>
       </div>
       <Panel area="monitor">
-        <h2>01 {active.role} watchlist</h2>
+        <h2>01 {props.market?.watchlistTitle ?? `${active.role} watchlist`}</h2>
         <Watchlist
           rows={rows}
           selected={selected}
@@ -100,7 +102,12 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         />
       </Panel>
       <Panel area="history">
-        <h2>02 History · {label}</h2>
+        <h2>
+          02{" "}
+          {typeof props.market?.heading === "string"
+            ? props.market.heading
+            : `History · ${label}`}
+        </h2>
         <div className="monitor-body">{props.history}</div>
       </Panel>
       <Panel area="source">
@@ -110,8 +117,12 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         </div>
       </Panel>
       <Panel area="context">
-        <h2>04 Context</h2>
-        <div className="monitor-body">{props.context}</div>
+        <h2>04 {props.market?.contextTitle ?? "Context"}</h2>
+        <div className="monitor-body">
+          {typeof props.market?.heading === "string" ? null : props.market?.heading}
+          {props.market?.detail && <div>{props.market.detail}</div>}
+          {props.market?.context ?? props.context}
+        </div>
       </Panel>
       <Panel area="verify" id={evidence}>
         <h2>05 Verify · {label}</h2>
@@ -129,7 +140,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
           ))}
         </div>
       </Panel>
-      <footer>{props.footer}</footer>
+      <footer>{props.market?.footer ?? props.footer}</footer>
       <div role="status" className="monitor-announcement" aria-atomic="true">
         {announcement(props.rows, selected)}
       </div>
@@ -148,7 +159,13 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
 export function Surface(props: Props) {
   const slot = useContext(SlotContext);
   if (!slot || slot.active.widget_id !== props.instanceId) return <RepairMonitor />;
-  return <Areas key={props.instanceId} slot={slot} props={props} />;
+  return (
+    <Areas
+      key={props.instanceId}
+      slot={slot}
+      props={props.market ? { ...props, rows: props.market.rows } : props}
+    />
+  );
 }
 function announcement(rows: Props["rows"], selected: string | null) {
   const row = rows?.find((item) => item.id === selected);

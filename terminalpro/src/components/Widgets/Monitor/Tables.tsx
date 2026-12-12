@@ -110,7 +110,7 @@ export function Watchlist({
                     instrumentLabel(row.id)
                   )}
                 </th>
-                <td>{row.name}</td>
+                <td title={row.name}>{row.name}</td>
                 <td>{row.unit}</td>
                 <td>{row.last}</td>
                 <Delta value={row.previous} />
