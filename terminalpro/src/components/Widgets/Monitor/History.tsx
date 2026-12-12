@@ -160,6 +160,8 @@ export function useHistory(
   request: MonitorRequest,
   revision: string,
   calendars: Calendars = noCalendars,
+  onPick?: (display: Point["display"]) => void,
+  controlled?: Point["display"],
 ) {
   const points = useMemo(
     () => historyPoints(projection, request, revision),
@@ -167,14 +169,18 @@ export function useHistory(
   );
   const [picked, pick] = useState<string>();
   const current =
-    points.find((p) => p.id === picked) ??
+    points.find((p) => (onPick ? p.display === controlled : p.id === picked)) ??
     points.findLast((p) => p.display.mark.instrument === request.selected);
   const active = useRef(points);
   useLayoutEffect(() => {
     active.current = points;
   }, [points]);
   function select(id: string) {
-    if (active.current.some((p) => p.id === id)) pick(id);
+    const point = active.current.find((p) => p.id === id);
+    if (point) {
+      if (onPick) onPick(point.display);
+      else pick(id);
+    }
   }
   if (!current)
     return {

@@ -49,7 +49,13 @@ function Trend({ values }: { values?: readonly number[] }) {
 
 function Delta({ value }: { value: string }) {
   const sign = /^[-−]/.test(value) ? "down" : value.startsWith("+") ? "up" : undefined;
-  return <td data-move={/[1-9]/.test(value) ? sign : undefined}>{value}</td>;
+  const [change, date] = value.split(" from ");
+  return (
+    <td data-move={/[1-9]/.test(change) ? sign : undefined}>
+      {change}
+      {date && <small> from {date}</small>}
+    </td>
+  );
 }
 
 export function Watchlist({

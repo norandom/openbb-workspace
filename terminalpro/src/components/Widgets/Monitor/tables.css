@@ -102,3 +102,28 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+@container monitor (width >= 1200px) {
+  .monitor-table :is(td, th) {
+    padding-inline: 5px;
+  }
+  .monitor-table .monitor-row > :nth-child(3) {
+    font-size: 12px;
+    max-width: 22ch;
+    min-width: 19ch;
+    white-space: normal;
+    line-height: 14px;
+  }
+}
+.monitor-row td small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitor-table .monitor-row td:nth-child(5) {
+  line-height: 15px;
+}
+.monitor-controls dialog select {
+  max-width: 100%;
+  color: var(--text);
+  background: var(--heading);
+}

@@ -198,18 +198,20 @@ function Inspector({
 
 export function useInspector(
   inspected: Display | undefined,
-  snapshot: Snapshot,
-  request: MonitorRequest,
+  snapshot: Snapshot | undefined,
+  request: MonitorRequest | undefined,
   send: Send,
 ) {
   const display = useMemo(
     () =>
       inspected &&
+      snapshot &&
+      request &&
       resolveDisplay(inspected, project(snapshot, inspected.scale, request)),
     [inspected, request, snapshot],
   );
   const [overlay, open] = useState<{ key: string; kind: Evidence }>();
-  if (!display)
+  if (!display || !snapshot || !request)
     return { verify: <p>No checked evidence available.</p>, onEvidence: undefined };
   const key = JSON.stringify([
     display.evaluation_id,

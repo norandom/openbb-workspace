@@ -33,6 +33,7 @@ export function createMonitorClient(
   onChange: (state: PanelState) => void,
   evaluate: Evaluate,
   session?: () => string | null | undefined,
+  allocate?: () => number,
 ) {
   let state: PanelState = { status: "idle", prior: false, paused: false };
   let generation = 0;
@@ -116,7 +117,8 @@ export function createMonitorClient(
     if (!current) return Promise.resolve();
     if (work) return work.promise;
     lastStarted = Date.now();
-    const req = { ...current.context, generation: ++generation };
+    generation = allocate?.() ?? generation + 1;
+    const req = { ...current.context, generation };
     const controller = new AbortController();
     const done = Promise.withResolvers<void>();
     work = { controller, promise: done.promise };

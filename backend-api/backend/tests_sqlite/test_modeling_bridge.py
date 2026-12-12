@@ -337,3 +337,26 @@ async def test_monitor_disconnect_cancels_pending_read(accounts, monkeypatch):
             response = await client.post(MONITOR + "/evaluate", headers=headers, json={})
     assert response.status_code == 503 and response.json()["code"] == "cancelled"
     assert cancelled.is_set()
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [(None, None), ("0", None), ("60000", "60000"), ("60s", None), ("2147483648", None)],
+)
+async def test_monitor_refresh_floor_is_deployment_owned(accounts, monkeypatch, setting, expected):
+    sessions, (owner, _) = accounts
+    name = "X-QOpenBB-Refresh-Floor-Ms"
+    if setting is not None:
+        monkeypatch.setenv("QOPENBB_MONITOR_REFRESH_FLOOR_MS", setting)
+
+    async def upstream(_request):
+        return httpx.Response(200, json={}, headers={name: "1"})
+
+    headers = {**bearer(await issue_session(sessions, owner)), name: "2"}
+    async with client_for(upstream) as client:
+        response = await client.get(MONITOR + "/capabilities", headers=headers)
+        assert response.status_code == 200 and response.headers.get(name) == expected
+        invalid = await client.get(MONITOR + "/capabilities?x=1", headers=headers)
+        assert invalid.status_code == 422 and name not in invalid.headers
+        result = await client.post(MONITOR + "/resolve", headers=headers, json={})
+        assert result.status_code == 200 and name not in result.headers

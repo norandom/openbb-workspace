@@ -18,6 +18,7 @@ export function monitorTransport(
     operation: "capabilities" | "resolve" | "evaluate" | "export",
     signal: AbortSignal,
     body?: unknown,
+    headers?: (values: Headers) => void,
   ) {
     const token = getToken();
     if (!token) throw new MonitorError("access_denied");
@@ -57,9 +58,20 @@ export function monitorTransport(
     }
     const data: unknown = await response.json();
     if (token !== getToken()) throw new MonitorError("access_denied");
+    headers?.(response.headers);
     return data;
   }
   return {
+    async refreshFloor(signal: AbortSignal) {
+      let value: string | null = null;
+      capabilities.parse(
+        await send("capabilities", signal, undefined, (headers) => {
+          value = headers.get("X-QOpenBB-Refresh-Floor-Ms");
+        }),
+      );
+      const ms = Number(value);
+      if (/^[1-9]\d{0,9}$/.test(value ?? "") && ms <= 2147483647) return ms;
+    },
     capabilities: async (signal: AbortSignal) =>
       capabilities.parse(await send("capabilities", signal)),
     async resolve(input: z.infer<typeof query>, signal: AbortSignal) {

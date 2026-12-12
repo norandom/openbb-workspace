@@ -6,6 +6,7 @@ import type { MonitorRow } from "./Tables";
 
 export type ViewInput = {
   request: MonitorRequest;
+  benchmarks?: string[];
   snapshot: Snapshot;
   projection: ReturnType<typeof project>;
   inspected?: Display;

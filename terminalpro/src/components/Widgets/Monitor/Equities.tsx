@@ -43,7 +43,7 @@ function Heading({ input }: { input: ViewInput }) {
         onChange={(e) => change({ view: { comparison: e.target.value || null } })}
       >
         <option value="">Single price</option>
-        {input.request.members
+        {(input.benchmarks ?? input.request.members)
           .filter((id) => id !== selected || id === comparison)
           .map((id) => (
             <option key={id} value={id}>
@@ -182,7 +182,11 @@ function Cohort({ input, group, sectors }: ContextProps) {
     </section>
   );
 }
-function Context({ input, sectors }: { input: ViewInput; sectors?: VerifiedSectors }) {
+function Context({
+  input,
+  sectors,
+  secondary,
+}: Omit<ContextProps, "group"> & { secondary?: boolean }) {
   const { active, horizon } = input.request;
   const groups = input.snapshot.cohorts.filter(
     (g) => g.horizon === horizon && g.members.every((id) => active.includes(id)),
@@ -191,24 +195,28 @@ function Context({ input, sectors }: { input: ViewInput; sectors?: VerifiedSecto
   const failure = input.snapshot.failures.find((f) => f.scope === "sector");
   return (
     <>
-      <div className="equity-tools">
-        <label>
-          Return{" "}
-          <select
-            aria-label="Ranking horizon"
-            value={horizon}
-            onChange={(e) =>
-              input.change({
-                view: { horizon: e.target.value === "window" ? "window" : "previous" },
-              })
-            }
-          >
-            <option value="window">Window</option>
-            <option value="previous">Previous session</option>
-          </select>
-        </label>
-        {failure && <span>Sector map · {failure.code.replaceAll("_", " ")}</span>}
-      </div>
+      {!secondary && (
+        <div className="equity-tools">
+          <label>
+            Return{" "}
+            <select
+              aria-label="Ranking horizon"
+              value={horizon}
+              onChange={(e) =>
+                input.change({
+                  view: {
+                    horizon: e.target.value === "window" ? "window" : "previous",
+                  },
+                })
+              }
+            >
+              <option value="window">Window</option>
+              <option value="previous">Previous session</option>
+            </select>
+          </label>
+          {failure && <span>Sector map · {failure.code.replaceAll("_", " ")}</span>}
+        </div>
+      )}
       {groups.length
         ? groups.map((group) => (
             <Cohort
@@ -230,18 +238,33 @@ function Context({ input, sectors }: { input: ViewInput; sectors?: VerifiedSecto
     </>
   );
 }
-export function equitiesView(input: ViewInput, sectors?: VerifiedSectors): MarketView {
+export function equitiesView(
+  input: ViewInput,
+  sectors?: VerifiedSectors,
+  groups: ViewInput[] = [input],
+): MarketView {
   const { selected, horizon } = input.request;
   const issuer =
     selected &&
     listing(input, selected)?.instrument_type === "stock" &&
     input.openIssuer;
   return {
-    rows: rowsFor(input),
+    rows: groups.flatMap(rowsFor),
     watchlistTitle: "Equities",
     contextTitle: "Movers & breadth",
     heading: <Heading input={input} />,
-    context: <Context input={input} sectors={sectors} />,
+    context: (
+      <>
+        {groups.map((group, i) => (
+          <Context
+            key={JSON.stringify(group.request.members)}
+            input={group}
+            sectors={sectors}
+            secondary={i !== 0}
+          />
+        ))}
+      </>
+    ),
     footer: (
       <>
         Watchlist · {horizon} returns ·{" "}

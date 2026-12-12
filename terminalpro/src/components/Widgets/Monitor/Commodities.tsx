@@ -208,7 +208,10 @@ function Alternatives({
     )
   )
     return <Chain key={input.snapshot.revision} input={input} points={points} />;
-  const pair = comparison(histories, input.request.selected);
+  const funds = new Map(
+    [...histories].filter(([, h]) => h[0]?.sources[0].candidate.kind === "listing"),
+  );
+  const pair = comparison(funds, input.request.selected);
   const references = [...histories.values()].flatMap((h) => {
     const o = h.at(-1)?.sources[0];
     return o?.candidate.kind === "reference" &&
@@ -262,15 +265,26 @@ function Alternatives({
     </>
   );
 }
-export function commoditiesView(input: ViewInput): MarketView {
-  const { active, selected } = input.request;
-  const histories = new Map(active.map((id) => [id, prices(input, id)]));
+export function commoditiesView(
+  input: ViewInput,
+  inputs: ViewInput[] = [input],
+): MarketView {
+  const { selected } = input.request;
+  const owners = new Map(
+    inputs.flatMap((g) => g.request.active.map((id) => [id, g] as const)),
+  );
+  const histories = new Map(
+    Array.from(owners, ([id, group]) => [id, prices(group, id)]),
+  );
+  const chain =
+    inputs.find((g) => g.projection.results.some((d) => d.mark.scope === "chain")) ??
+    input;
   const latest = selected
     ? (histories.get(selected) ?? prices(input, selected)).at(-1)
     : undefined;
-  const rows = Array.from(histories, ([id, history]) => row(input, id, history)).sort(
-    (a, b) => groups.indexOf(a.group) - groups.indexOf(b.group),
-  );
+  const rows = Array.from(histories, ([id, history]) =>
+    row(owners.get(id)!, id, history),
+  ).sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group));
   return {
     rows,
     watchlistTitle: "Commodities",
@@ -279,7 +293,7 @@ export function commoditiesView(input: ViewInput): MarketView {
     context: (
       <div className="commodity-context">
         <Exposure input={input} display={latest} />
-        <Alternatives input={input} histories={histories} />
+        <Alternatives input={chain} histories={histories} />
       </div>
     ),
     footer: "Changes · native units · listed funds in %",

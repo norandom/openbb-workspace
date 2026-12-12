@@ -1,6 +1,7 @@
 """Forward the authenticated Workspace modeling contract to its private listener."""
 
 import json
+import os
 import re
 from http import HTTPStatus
 from typing import Annotated
@@ -23,6 +24,7 @@ _ORIGIN = "http://modeling:6901"
 _MAX_BODY_BYTES = 2 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 _MAX_QUERY_BYTES = 4096
+_MAX_BROWSER_INTERVAL_MS = 2_147_483_647
 _MAX_ERROR_FIELDS = 32
 _MAX_FIELD_PATH_PARTS = 32
 _BODY_TIMEOUT = 30
@@ -328,6 +330,11 @@ def _register_monitor(operation: str, method: str) -> None:
     async def route(request: Request, user: CurrentUser, transport: ModelingTransport):
         response = await _monitor(request, user, transport, path)
         response.headers["Cache-Control"] = "private, no-store"
+        if operation == "capabilities" and response.status_code == HTTPStatus.OK:
+            # This budget covers a complete watchlist, including every provider and retry.
+            floor = os.environ.get("QOPENBB_MONITOR_REFRESH_FLOOR_MS", "")
+            if re.fullmatch(r"[1-9][0-9]{0,9}", floor) and int(floor) <= _MAX_BROWSER_INTERVAL_MS:
+                response.headers["X-QOpenBB-Refresh-Floor-Ms"] = floor
         return response
 
     router.add_api_route(path, route, methods=[method], name=f"monitor_{operation}")

@@ -1,17 +1,18 @@
 import isEqual from "lodash.isequal";
-import { useContext } from "react";
+import { type ComponentProps, useContext } from "react";
 import { contextFromSaved } from "~/lib/monitor/contract";
 import type { MonitorSlot } from "~/lib/monitor/slot";
 import { commoditiesView } from "./Commodities";
 import { equitiesView } from "./Equities";
 import { IssuerBoundary, useOpenIssuer } from "./IssuerBoundary";
+import { useLive } from "./Live";
 import { macroView } from "./Macro";
 import { useNavigation } from "./navigation";
 import { RepairMonitor, SlotContext, Surface } from "./Surface";
 import type { ViewInput } from "./view";
 
 export type EvidenceInput = Omit<ViewInput, "change" | "select" | "openIssuer">;
-type Navigation = NonNullable<ReturnType<typeof useNavigation>>;
+export type Navigation = NonNullable<ReturnType<typeof useNavigation>>;
 const views = {
   macro: macroView,
   equities: equitiesView,
@@ -25,8 +26,8 @@ export function Market({
   navigation: Navigation;
   evidence?: EvidenceInput;
 }) {
-  const { slot, change, select, error } = navigation;
-  const { role, widget_id, view } = slot.active;
+  const { slot, change, select } = navigation;
+  const { role } = slot.active;
   const expected = contextFromSaved(slot.state, role);
   const valid =
     evidence &&
@@ -42,10 +43,22 @@ export function Market({
   const market = valid
     ? views[role]({ ...evidence, change, select, openIssuer })
     : undefined;
+  return <Frame navigation={navigation} market={market} />;
+}
+function Live({ navigation }: { navigation: Navigation }) {
+  const props = useLive(navigation);
+  return <Frame {...props} />;
+}
+function Frame({
+  navigation,
+  ...props
+}: { navigation: Navigation } & Omit<ComponentProps<typeof Surface>, "instanceId">) {
+  const { slot, change, select, error } = navigation;
+  const { widget_id, view } = slot.active;
   return (
     <Surface
+      {...props}
       instanceId={widget_id}
-      market={market}
       pendingIds={view.active}
       onSelect={select}
       onWindow={(window) => change({ window })}
@@ -56,7 +69,9 @@ export function Market({
       freshness={
         error ? (
           <span role="alert">Check the current saved copy and retry the change.</span>
-        ) : undefined
+        ) : (
+          props.freshness
+        )
       }
     />
   );
@@ -74,7 +89,11 @@ function Connected({
   return (
     <SlotContext.Provider value={navigation.slot}>
       <IssuerBoundary>
-        <Market navigation={navigation} evidence={evidence} />
+        {!evidence ? (
+          <Live navigation={navigation} />
+        ) : (
+          <Market navigation={navigation} evidence={evidence} />
+        )}
       </IssuerBoundary>
     </SlotContext.Provider>
   );

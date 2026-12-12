@@ -197,9 +197,12 @@ function Changes({
 }
 export function macroView(
   input: ViewInput & { verifiedMacro?: VerifiedMacro },
+  groups: ViewInput[] = [input],
 ): MarketView {
   const { request } = input;
-  const items = request.active.map((id) => series(input, id));
+  const items = groups.flatMap((group) =>
+    group.request.active.map((id) => series(group, id)),
+  );
   const selected = items.find((item) => item.row.id === request.selected);
   return {
     rows: items.map((item) => item.row),

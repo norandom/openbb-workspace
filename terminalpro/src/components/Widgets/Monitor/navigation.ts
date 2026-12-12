@@ -68,5 +68,5 @@ export function useNavigation(base: MonitorSlot) {
   const change = (input: MonitorChange) => publish(session.commit(input));
   const select = (selected: string) =>
     change({ view: { selected, last_focus: selected } });
-  return { slot: { ...base, state, active }, change, select, error };
+  return { copy: tabId, slot: { ...base, state, active }, change, select, error };
 }
