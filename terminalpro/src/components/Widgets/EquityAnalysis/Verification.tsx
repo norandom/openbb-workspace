@@ -19,7 +19,7 @@ const panels = [
       ["Cash-settled expense", "cash"],
       ["Total expense", "total"],
     ],
-    "Expense is distinct from cash paid. The FMP amount matches total expense.",
+    "Compare the provider adjustment with the equity-settled charge and total expense separately.",
   ],
   [
     "Investment and leases",
@@ -83,8 +83,8 @@ function Steps({ row }: { row: Snapshot["checks"][number] }) {
       <summary>Recalculate operating cash flow and awards · EUR m</summary>
       <p>Operating cash flow on FY2025 basis</p>
       <code>
-        {amount(row.operating)} − ({amount(row.received)}) − ({amount(row.paid)}) ={" "}
-        {amount(row.restated)}
+        {amount(row.operating)} − ({amount(row.received)}) − ({amount(row.paid)}
+        ) = {amount(row.restated)}
       </code>
       <p>Sum of printed operating lines less the original subtotal</p>
       <code>
@@ -139,13 +139,18 @@ export function Verification({
       {data.runs.map((r, i) => (
         <details key={r.inputs}>
           <summary>
-            FY{r.year} {i === 3 ? "equity yield" : "FCF"} · withheld
+            FY{r.year}{" "}
+            {r.output === "equity_fcf_yield" ? "equity yield" : "FCF"} ·{" "}
+            {r.status}
           </summary>
           {"checks" in data ? (
             i < 3 ? (
               <Steps row={data.checks[i]} />
             ) : (
-              <p>The numerator depends on the withheld FY2025 FCF above.</p>
+              <p>
+                The numerator depends on the FY{r.year} annual cash flow
+                decision above.
+              </p>
             )
           ) : (
             <p>
@@ -162,7 +167,8 @@ export function Verification({
           {r.rules.map((rule) => (
             <details key={rule.rule_id}>
               <summary>
-                {rule.rule_id} · v{rule.rule_version} · {rule.status} · {rule.severity}
+                {rule.rule_id} · v{rule.rule_version} · {rule.status} ·{" "}
+                {rule.severity}
               </summary>
               <code>
                 {rule.input_ids.join(" + ")} → {rule.output_ids.join(", ")}

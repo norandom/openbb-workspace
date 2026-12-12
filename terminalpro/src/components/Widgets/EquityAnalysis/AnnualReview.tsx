@@ -4,14 +4,21 @@ import { useWidgetContext } from "~/components/Widget.context";
 import { useJsonData } from "~/lib/api";
 import { useShallowBackendConnectorStore } from "~/lib/state/backendConnector";
 import { createWidgetEndpoint } from "~/lib/utils/widgetParams";
-import { decode, decodeRelease, type Release, type Snapshot } from "./snapshot";
+import { ListingSearch } from "./ListingSearch";
+import { LiveReview } from "./LiveReview";
 import { Review } from "./Review";
+import { decode, decodeRelease, type Release, type Snapshot } from "./snapshot";
 
 function Verified({ data, url }: { data: unknown; url: string }) {
-  const [state, setState] = useState<{ raw: unknown; result?: Snapshot | Release }>();
+  const [state, setState] = useState<{
+    raw: unknown;
+    result?: Snapshot | Release;
+  }>();
   useEffect(() => {
     let active = true;
-    const load = url.split("/").pop()?.startsWith("review-") ? decodeRelease : decode;
+    const load = url.split("/").pop()?.startsWith("review-")
+      ? decodeRelease
+      : decode;
     load(data, url).then(
       (result) => {
         if (active) setState({ raw: data, result });
@@ -29,21 +36,46 @@ function Verified({ data, url }: { data: unknown; url: string }) {
   if (!state.result)
     return (
       <p role="alert">
-        Incomplete or inconsistent annual evidence. Refresh the verified snapshot.
+        Incomplete or inconsistent annual evidence. Refresh the verified
+        snapshot.
       </p>
     );
-  if ("reviews" in state.result) return <Portfolio release={state.result} url={url} />;
+  if ("reviews" in state.result)
+    return <Portfolio release={state.result} url={url} />;
   return <Review data={state.result} key={state.result.digest} />;
 }
 
 export default function AnnualReview() {
-  const { widget } = useWidgetContext();
+  const { widget, updateWidget, isShared, isPreview } = useWidgetContext();
+  const saved = widget.storage?.params?.liveListing;
+  const [choice, setChoice] = useState({
+    symbol: typeof saved === "string" ? saved : "",
+    generation: 0,
+  });
+  function choose(symbol = "") {
+    setChoice((prev) => ({ symbol, generation: prev.generation + 1 }));
+    if (!isShared && !isPreview)
+      updateWidget(
+        (current) => ({
+          ...current,
+          storage: {
+            ...current.storage,
+            params: { ...current.storage?.params, liveListing: symbol },
+          },
+        }),
+        true,
+      );
+  }
   const configured = useShallowBackendConnectorStore((state) =>
     widget.sourceId
       ? state.getApiSourceById?.(widget.sourceId)?.endpointHeaders
       : undefined,
   );
   const url = widget.endpoint?.url ?? "";
+  const endpointUrl = new URL(url, window.location.origin);
+  const searchOnly = endpointUrl.pathname.endsWith("/annual/start");
+  const base = new URL(searchOnly ? "../" : ".", endpointUrl);
+  const live = Boolean(choice.symbol);
   const endpoint = createWidgetEndpoint(
     widget.endpoint ?? { url, method: "GET" },
     configured ?? widget.endpointHeaders ?? [],
@@ -53,9 +85,16 @@ export default function AnnualReview() {
       url,
       endpointHeaders: endpoint.headers,
       params: endpoint.query ?? {},
-      queryKey: ["sap-annual", widget.id, widget.sourceId, url, widget.refreshQuery],
+      queryKey: [
+        "sap-annual",
+        widget.id,
+        widget.sourceId,
+        url,
+        widget.refreshQuery,
+      ],
     },
     {
+      enabled: !live && !searchOnly,
       refetchInterval: false,
       retry: false,
       placeholderData: undefined,
@@ -65,16 +104,37 @@ export default function AnnualReview() {
     },
   );
   return (
-    <DraggableCard lastUpdated={query.dataUpdatedAt}>
-      {!url || query.isError ? (
-        <p role="alert">
-          Annual evidence unavailable. Check the connector and refresh.
-        </p>
-      ) : query.isFetching || query.isPending ? (
-        <p role="status">Loading annual evidence…</p>
-      ) : (
-        <Verified key={url} data={query.data} url={url} />
-      )}
+    <DraggableCard lastUpdated={live ? undefined : query.dataUpdatedAt}>
+      <div className="annual-workbench">
+        {url && base.origin === window.location.origin && (
+          <ListingSearch
+            base={base.href}
+            current={choice.symbol}
+            choose={choose}
+            searchOnly={searchOnly}
+          />
+        )}
+        {live && base.origin === window.location.origin ? (
+          <LiveReview
+            key={base.href + choice.generation + choice.symbol}
+            base={base.href}
+            symbol={choice.symbol}
+            method={new URL("method/live-cash-flow", base).href}
+          />
+        ) : searchOnly ? (
+          <p role="status">
+            Search by ticker or company name to load annual statements.
+          </p>
+        ) : !url || query.isError ? (
+          <p role="alert">
+            Annual evidence unavailable. Check the connector and refresh.
+          </p>
+        ) : query.isFetching || query.isPending ? (
+          <p role="status">Loading annual evidence…</p>
+        ) : (
+          <Verified key={url} data={query.data} url={url} />
+        )}
+      </div>
     </DraggableCard>
   );
 }
@@ -84,7 +144,8 @@ function Portfolio({ release, url }: { release: Release; url: string }) {
   const saved = widget.storage?.params?.reviewSymbol;
   const [local, setLocal] = useState<string>();
   const symbol = local ?? (typeof saved === "string" ? saved : "SAP.DE");
-  const view = release.reviews.find((item) => item.symbol === symbol);
+  const [sap, meta, microsoft] = release.reviews;
+  const view = [sap, meta, microsoft].find((item) => item.symbol === symbol);
   const base = new URL(url, window.location.origin);
   const hash = base.pathname.split("/").pop()?.slice(7, -5);
   const method = new URL("method/" + hash + ".html", base);
@@ -105,6 +166,11 @@ function Portfolio({ release, url }: { release: Release; url: string }) {
     );
   }
   return (
-    <Review key={view.digest} data={view} onSwitch={onSwitch} method={method.href} />
+    <Review
+      key={view.digest}
+      data={view}
+      onSwitch={onSwitch}
+      method={method.href}
+    />
   );
 }

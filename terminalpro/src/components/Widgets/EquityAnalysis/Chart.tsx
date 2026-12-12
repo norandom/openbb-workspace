@@ -1,6 +1,11 @@
 import { Fragment } from "react";
 
-type Point = { year: number; provider: number | null; report: number | null };
+type Point = {
+  year: number;
+  label?: string;
+  provider: number | null;
+  report: number | null;
+};
 
 const amounts = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
 
@@ -8,7 +13,15 @@ function formatAmount(value: number) {
   return amounts.format(value).replace("-", "−");
 }
 
-export default function Chart({ points, unit }: { points: Point[]; unit: string }) {
+export default function Chart({
+  points,
+  unit,
+  single,
+}: {
+  points: Point[];
+  unit: string;
+  single?: boolean;
+}) {
   const values = points.flatMap(({ provider, report }) =>
     [provider, report].filter((v): v is number => v !== null),
   );
@@ -30,13 +43,16 @@ export default function Chart({ points, unit }: { points: Point[]; unit: string 
     <svg
       viewBox="0 0 680 210"
       role="img"
-      aria-label={`FMP and report amounts by fiscal year in ${unit}`}
+      aria-label={`FMP${single ? "" : " and report"} amounts by period in ${unit}`}
     >
       {ticks.map((value) => {
         const y = zero - value * scale;
         return (
           <Fragment key={value}>
-            <path className={value ? "plot-grid" : "plot-axis"} d={`M66 ${y}H668`} />
+            <path
+              className={value ? "plot-grid" : "plot-axis"}
+              d={`M66 ${y}H668`}
+            />
             <text x="58" y={y + 4} textAnchor="end">
               {formatAmount(value)}
             </text>
@@ -45,20 +61,23 @@ export default function Chart({ points, unit }: { points: Point[]; unit: string 
       })}
       {points.map(({ provider, report }, index) => {
         const year = points[index].year;
-        const x = 168 + index * 198;
+        const x = 366 + (index - (points.length - 1) / 2) * 198;
         const bars = [
-          { kind: "fmp", value: provider, x: x - 31 },
+          { kind: "fmp", value: provider, x: single ? x : x - 31 },
           { kind: "report", value: report, x: x + 31 },
         ];
         return (
-          <Fragment key={year}>
+          <Fragment key={points[index].label ?? year}>
             <text x={x} y="201" textAnchor="middle">
-              FY{year}
+              {points[index].label ?? "FY" + year}
             </text>
             {bars.map(({ kind, value, x }) => {
               if (value === null) return null;
               const y = zero - value * scale;
-              const label = formatAmount(value);
+              const label =
+                single && Math.abs(value) >= 1e6
+                  ? value.toPrecision(5)
+                  : formatAmount(value);
               return (
                 <Fragment key={kind}>
                   <rect
@@ -69,7 +88,7 @@ export default function Chart({ points, unit }: { points: Point[]; unit: string 
                     width="54"
                     height={Math.abs(value) * scale}
                   >
-                    <title>{`${year} ${kind.toUpperCase()} ${label}`}</title>
+                    <title>{`${points[index].label ?? year} ${kind.toUpperCase()} ${label}`}</title>
                   </rect>
                   <text
                     className={kind}

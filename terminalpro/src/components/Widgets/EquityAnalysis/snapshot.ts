@@ -261,7 +261,8 @@ function validateUS(view: USReview) {
 export function validateRelease(data: unknown) {
   const parsed = release.parse(data);
   check(parsed.reviews[1].symbol === "META" && parsed.reviews[2].symbol === "MSFT");
-  for (const view of parsed.reviews) {
+  const [first, second, third] = parsed.reviews;
+  for (const view of [first, second, third]) {
     const end = view.symbol === "MSFT" ? "06-30" : "12-31";
     check(view.years[2] === (view.symbol === "MSFT" ? 2026 : 2025));
     check(view.close === null || view.close === parsed.cutoff);

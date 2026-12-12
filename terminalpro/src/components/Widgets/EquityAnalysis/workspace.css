@@ -55,3 +55,46 @@
   padding: 2px 6px;
   cursor: pointer;
 }
+.annual-workbench {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--q-text);
+}
+.annual-workbench > .sap-review { flex: 1; }
+.annual-search {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--q-rule);
+  background: var(--q-panel);
+}
+.annual-search :is(input, select, button) {
+  font: 13px/18px var(--q-mono);
+  padding: 4px 8px;
+  background: var(--q-bg);
+  color: var(--q-text);
+  border: 1px solid var(--q-rule);
+  min-width: 0;
+}
+.annual-search :is(select,button) { cursor:pointer; }
+.annual-search :is(button:hover,button[aria-pressed=true],strong) { color:var(--q-amber); }
+.annual-search :focus-visible { outline: 2px solid var(--q-cyan); }
+.annual-results {
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  z-index: 20;
+  width: min(660px, 95%);
+  max-height: 34vh;
+  overflow: auto;
+  background: var(--q-bg);
+}
+.annual-results button { display:block; text-align:left; width:100%; padding:8px; }
+.live-annual .equation, .live-annual .record code { overflow-wrap:anywhere; white-space: normal; }
+.live-annual .matrix { min-width: 740px; table-layout:auto; }

@@ -104,10 +104,20 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
     const { getRootProps, getInputProps, isDragActive } = useDragAndDropFiles(locked);
 
     const onLayoutChange = useCallback(
-      (layout: Layout[]) => {
+      (layout: Layout[], responsive?: Record<string, Layout[]>) => {
         setPointerEvents(true);
         if (layout.length === 0) return;
         if (layout[0].i === "empty") return;
+        // The grid can be narrow even when the browser is wide. A responsive
+        // projection must never replace the saved desktop positions.
+        const stacked = responsive?.xs === layout || responsive?.xxs === layout;
+        if (tabId && saveTab && stacked) {
+          const original = new Map(layouts?.map((cell) => [cell.i, cell]));
+          layout = layout.map((cell) => {
+            const desktop = original.get(cell.i);
+            return desktop ? { ...desktop, mobileH: cell.h } : cell;
+          });
+        }
         if (tabId && saveTab) {
           updateTabWidgetsLayout(
             tabId,
@@ -121,8 +131,6 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
 
               if (!newItem.minH) newItem.minH = 4;
               if (!newItem.minW) newItem.minW = 8;
-              // @ts-expect-error
-              if (isMobile) newItem.mobileH = newItem.h;
               return newItem;
             }),
             currentTab,
@@ -134,7 +142,7 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
           setLayouts(layout);
         }
       },
-      [currentTab, saveTab, tabId, saveToLocalStorage, localStorageKey, isMobile],
+      [currentTab, saveTab, tabId, saveToLocalStorage, localStorageKey, layouts],
     );
 
     const debouncedOnLayoutChange = useDebouncedCallback(onLayoutChange, 500, {

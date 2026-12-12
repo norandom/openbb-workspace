@@ -1,8 +1,8 @@
 import { Fragment, useId, useState } from "react";
 import Chart from "./Chart";
 import { Ledgers, Verification } from "./Verification";
-import type { Annual, DisplayLine, Snapshot } from "./snapshot";
 import "./review.css";
+import type { Annual, DisplayLine, Snapshot } from "./snapshot";
 import "./workspace.css";
 
 import { amount, Citation } from "./Values";
@@ -21,7 +21,7 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
             <i /> FMP <i /> Issuer report
           </small>
         </h2>
-        <Chart points={line.points} unit={unit} />
+        <Chart points={line.points.map(p=>({year:p.year,provider:p.provider ?? null, report:p.report ?? null}))} unit={unit} />
       </article>
       <aside>
         <h2>
@@ -45,7 +45,9 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
           <div className="equation" aria-live="polite">
             {p.delta === null ? (
               <strong>
-                {p.provider === null ? "FMP value missing" : "Report value missing"}
+                {p.provider === null
+                  ? "FMP value missing"
+                  : "Report value missing"}
               </strong>
             ) : (
               <>
@@ -94,7 +96,8 @@ function Matrix({ lines, selected, select, unit }: Selection) {
   return (
     <section>
       <h2>
-        <b>03</b>Statement comparison <small>Select a row to update the chart</small>
+        <b>03</b>Statement comparison{" "}
+        <small>Select a row to update the chart</small>
       </h2>
       <div
         className="scroll"
@@ -191,7 +194,9 @@ type Props = {
 
 function ReviewHeader({ data, onSwitch, method }: Props) {
   const view = "symbol" in data ? data : null;
-  const points = data.lines.flatMap((line) => line.points.map((point) => point.delta));
+  const points = data.lines.flatMap((line) =>
+    line.points.map((point) => point.delta),
+  );
   const years = data.lines[0].points.map((point) => point.year);
   return (
     <>
@@ -215,8 +220,8 @@ function ReviewHeader({ data, onSwitch, method }: Props) {
         )}
         {view?.name ?? "SAP SE"}
         <small>
-          {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"} &nbsp;
-          / &nbsp; {data.unit}
+          {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"}{" "}
+          &nbsp; / &nbsp; {data.unit}
         </small>
         {method && (
           <a href={method} target="_blank" rel="noopener noreferrer">
@@ -236,11 +241,17 @@ function ReviewHeader({ data, onSwitch, method }: Props) {
           {view && " · year end " + date(view.periodEnds[2]).slice(0, 6)}
         </span>
         <span className="status">
-          {data.runs.length === 4 ? "FCF & yield withheld" : "FCF withheld"}
+          {[
+            ...new Set(
+              data.runs.map(
+                (r) => (r.output === "fcf" ? "FCF" : "Yield") + " " + r.status,
+              ),
+            ),
+          ].join(" · ")}
         </span>
         <span>
-          {points.filter((delta) => delta !== null && delta !== 0).length} differences /{" "}
-          {points.filter((d) => d !== null).length} checks
+          {points.filter((delta) => delta !== null && delta !== 0).length}{" "}
+          differences / {points.filter((d) => d !== null).length} checks
           {points.includes(null) &&
             " · " + points.filter((d) => d === null).length + " missing"}
         </span>
