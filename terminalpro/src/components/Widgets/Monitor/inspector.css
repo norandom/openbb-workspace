@@ -1,0 +1,21 @@
+.monitor-inspector {
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.monitor-inspector > strong {
+  display: block;
+  color: var(--cyan);
+  font-size: 14px;
+}
+.monitor-inspector > div > button {
+  color: var(--amber);
+  min-height: 30px;
+}
+.monitor-inspector article {
+  border-top: 1px solid var(--rule);
+  padding-top: 8px;
+}
+.monitor-inspector pre {
+  white-space: pre-wrap;
+}

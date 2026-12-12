@@ -170,7 +170,7 @@ function WindowEditor({
   );
 }
 
-function Dialog({
+export function Dialog({
   close,
   title,
   children,
@@ -195,6 +195,7 @@ function Dialog({
         close();
       }}
       onKeyDown={(e) => {
+        e.stopPropagation();
         if (command(e, true) === "Escape") {
           e.preventDefault();
           close();
