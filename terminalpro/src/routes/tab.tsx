@@ -7,7 +7,6 @@ import SearchResultsNotFound from "~/components/General/SearchResultsNotFound";
 import GridLayout from "~/components/GridLayout";
 import { WidgetWrapper } from "~/components/Widget";
 import { TabProvider } from "~/lib/contexts/TabContext";
-import { useMobile } from "~/lib/providers/MobileProvider";
 import { type GridData, useAppStore, useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
 import { useThemeStore } from "~/lib/state/theme";
@@ -68,7 +67,6 @@ export default function TabPage() {
 
   const { gridLayout, isShared } = useTabWidgets();
 
-  const isMobile = useMobile((state) => state.isMobile);
 
   const hasLayout = !!gridLayout?.[currentTab];
 
@@ -91,7 +89,7 @@ export default function TabPage() {
     [gridLayout?.[currentTab]],
   );
 
-  // Current tab widgets (visible in grid)
+  // GridLayout owns breakpoint geometry. Child data-grid props override it during resize.
   const gridItemsMemo = useMemo(() => {
     const uniqueGrid = currentGrid.reduce((acc, layout) => {
       if (!acc.has(layout.i)) acc.set(layout.i, layout);
@@ -104,19 +102,13 @@ export default function TabPage() {
         <div
           key={l.i}
           data-widget-id={l.i}
-          data-grid={{
-            ...l,
-            y: Number.isFinite(l.y) ? l.y : 0,
-            w: isMobile ? 40 : l.w,
-            h: isMobile ? l.mobileH || l.h : l.h,
-          }}
           className={l.i === "empty-dashboard-cta" ? "" : "!dark:bg-none !bg-none"}
         >
           <WidgetWrapper uuid={l.i} activeDashboardId={id} />
         </div>
       );
     });
-  }, [currentGrid, isMobile]);
+  }, [currentGrid]);
 
   const emptyDashMemo = useMemo(() => {
     return isShared ? (
