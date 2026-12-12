@@ -6,6 +6,7 @@ import type { PieLegendPagination } from "./pieLegendTypes";
 /** Fully resolved renderer options; no storage or provider contracts depend on ECharts. */
 export interface ChartRenderRequest {
   readonly options: EChartsOption;
+  readonly onDatumSelect?: (key: string) => void;
   /** Finite revision supplied by the caller. Only strictly newer revisions replace accepted work. */
   readonly revision: number;
   /** Paired with projectLegendSelection; stable across render revisions, reset per session/family. */

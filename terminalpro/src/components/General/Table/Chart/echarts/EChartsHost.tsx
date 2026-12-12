@@ -33,6 +33,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
       projectPointer,
       hierarchyHover,
       keyboardNavigation,
+      onDatumSelect,
       className,
       style,
       onError,
@@ -52,6 +53,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
       projectPointer,
       hierarchyHover,
       keyboardNavigation,
+      onDatumSelect,
       onError,
       onResize,
     });
@@ -65,6 +67,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
       projectPointer,
       hierarchyHover,
       keyboardNavigation,
+      onDatumSelect,
       onError,
       onResize,
     };
@@ -141,6 +144,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
           projectPointer,
           hierarchyHover,
           keyboardNavigation,
+          onDatumSelect,
           onError,
         });
       } catch (error) {
@@ -157,6 +161,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
       projectPointer,
       hierarchyHover,
       keyboardNavigation,
+      onDatumSelect,
       onError,
     ]);
 

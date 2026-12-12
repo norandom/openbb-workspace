@@ -148,6 +148,7 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
     pieLegend = bindLifecycleLegend(instance, {
       container,
       isActive: () => active() && generation === current,
+      selectDatum: (key) => pending?.onDatumSelect?.(key),
       repaint: () => {
         if (pending) render(pending, true);
       },

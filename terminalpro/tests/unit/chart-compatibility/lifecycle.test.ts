@@ -1076,3 +1076,29 @@ it("reports a double-click picker failure once and invalidates export", () => {
   expect(() => owner.exportImage()).toThrow("unavailable");
   owner.dispose();
 });
+
+it("routes keyed series clicks to the accepted request and drops disposed events", () => {
+  const container = document.createElement("div");
+  Object.defineProperties(container, { clientWidth: { value: 400 }, clientHeight: { value: 200 } });
+  const listeners = new Map<string, (event: unknown) => void>();
+  mocks.init.mockReturnValue({
+    on: (name: string, handler: (event: unknown) => void) => listeners.set(name, handler),
+    off: (name: string) => listeners.delete(name),
+    setOption: vi.fn(), dispose: vi.fn(), dispatchAction: vi.fn(), getOption: () => ({}),
+  });
+  const owner = createChartLifecycle(container);
+  const old = vi.fn();
+  const current = vi.fn();
+  owner.mount({ ...request(1), onDatumSelect: old });
+  owner.update({ ...request(2), onDatumSelect: current });
+  const click = listeners.get("click")!;
+  click({ componentType: "legend", data: { id: "ignored" } });
+  click({ componentType: "series", data: { id: 1 } });
+  click({ componentType: "series", data: { id: "key" } });
+  expect(old).not.toHaveBeenCalled();
+  expect(current).toHaveBeenCalledExactlyOnceWith("key");
+  owner.dispose();
+  expect(listeners.has("click")).toBe(false);
+  click({ componentType: "series", data: { id: "stale" } });
+  expect(current).toHaveBeenCalledOnce();
+});

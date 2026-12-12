@@ -28,6 +28,7 @@ type Props = Controls & {
   instanceId: string;
   rows?: readonly MonitorRow[];
   sources?: readonly SourceRow[];
+  source?: ReactNode;
   controls?: ReactNode;
   history?: ReactNode;
   context?: ReactNode;
@@ -105,7 +106,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
       <Panel area="source">
         <h2>03 Source observations</h2>
         <div className="monitor-body">
-          <SourceTable sources={props.sources ?? []} />
+          {props.source ?? <SourceTable sources={props.sources ?? []} />}
         </div>
       </Panel>
       <Panel area="context">

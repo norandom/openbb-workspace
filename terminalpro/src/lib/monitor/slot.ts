@@ -58,7 +58,7 @@ export function monitorSlot(
     new Set(widgets.map((w) => w.id)).size !== 4
   )
     return null;
-  const views = [];
+  const views: SavedMonitor["views"][number][] = [];
   let shared: object | undefined;
   for (const [index, tab] of nav.storage.tabs.entries()) {
     const widget = monitors.find((w) => w.innerTab === tab.id);

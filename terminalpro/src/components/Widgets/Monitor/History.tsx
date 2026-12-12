@@ -1,0 +1,191 @@
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
+import type { MonitorRequest } from "~/lib/monitor/contract";
+import {
+  type Calendars,
+  historyOptions,
+  historyPoints,
+  type Point,
+  type Projection,
+} from "./historyOptions";
+import { unitOf } from "./recompute";
+import { instrumentLabel } from "./Tables";
+import "./history.css";
+
+type Props = { points: Point[]; current: Point; select: (id: string) => void };
+function Sources({ points, current, select }: Props) {
+  const active = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = active.current;
+    const body = button?.closest<HTMLElement>(".monitor-body");
+    if (!body || !button) return;
+    const row = button.getBoundingClientRect();
+    const panel = body.getBoundingClientRect();
+    if (row.top < panel.top) body.scrollTop += row.top - panel.top;
+    else if (row.bottom > panel.bottom) body.scrollTop += row.bottom - panel.bottom;
+  }, [current.id]);
+  return (
+    <table aria-label="Source observations" className="monitor-dates">
+      <thead className="sr-only">
+        <tr>
+          {[
+            "Observed",
+            "Source amount",
+            "Unit",
+            "Instrument and field",
+            "Plotted value if different",
+          ].map((label) => (
+            <th key={label} scope="col">
+              {label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {points
+          .slice()
+          .reverse()
+          .map(({ id, display }) => {
+            const row = display.sources.at(-1)!;
+            const { instrument, observed } = display.mark;
+            const selected = current.id === id;
+            const label = instrumentLabel(instrument);
+            const sameUnit = unitOf(row) === display.unit;
+            const sameValue =
+              sameUnit && row.scale === "1" && row.amount === display.label;
+            return (
+              <tr key={id} className="monitor-source-row" aria-current={selected}>
+                <th scope="row">
+                  <button
+                    type="button"
+                    ref={selected ? active : undefined}
+                    data-instrument={instrument}
+                    data-observed={observed}
+                    aria-pressed={selected}
+                    aria-label={display.tooltip}
+                    onClick={() => select(id)}
+                  >
+                    {observed}
+                  </button>
+                </th>
+                <td>
+                  {row.amount}
+                  {row.scale !== "1" && ` × ${row.scale}`}
+                </td>
+                <td>{unitOf(row)}</td>
+                <td title={instrument}>
+                  {label}
+                  {label !== row.field && ` · ${row.field}`}
+                </td>
+                <td>
+                  {!sameValue && display.label} {!sameUnit && display.unit}
+                </td>
+              </tr>
+            );
+          })}
+      </tbody>
+    </table>
+  );
+}
+
+function Chart({
+  points,
+  current,
+  select,
+  calendars,
+}: Props & { calendars: Calendars }) {
+  const [failed, setFailed] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const [dark, setDark] = useState(false);
+  useLayoutEffect(() => {
+    const read = () => setDark(!!root.current?.closest(".dark"));
+    const observer = new MutationObserver(read);
+    for (let el: HTMLElement | null = root.current; el; el = el.parentElement)
+      observer.observe(el, { attributes: true, attributeFilter: ["class"] });
+    read();
+    return () => observer.disconnect();
+  }, []);
+  const revision = useRef(0);
+  const { options, renderRevision } = useMemo(
+    () => ({
+      options: historyOptions(points, current.id, dark, calendars),
+      renderRevision: ++revision.current,
+    }),
+    [points, current.id, dark, calendars],
+  );
+  const { display } = current;
+  const row = display.sources.at(-1)!;
+  const labels = [...new Set(points.map((p) => p.display.mark.instrument))];
+  return (
+    <div ref={root} className="monitor-history">
+      <div aria-live="polite">
+        <strong>
+          {instrumentLabel(display.mark.instrument)} {display.label} {display.unit}
+        </strong>
+        <span>Inspected · {display.mark.observed}</span>
+      </div>
+      {labels.length > 1 && (
+        <div>
+          {labels.map((id, i) => (
+            <span key={id}>
+              {i ? "┄" : "━"} {instrumentLabel(id)}
+            </span>
+          ))}
+        </div>
+      )}
+      {failed || !options ? (
+        <p role="alert">Chart unavailable. Select a dated source observation.</p>
+      ) : (
+        <EChartsHost
+          className="monitor-chart"
+          revision={renderRevision}
+          options={options}
+          onError={() => setFailed(true)}
+          onDatumSelect={select}
+        />
+      )}
+      <div className="monitor-timing">
+        <span>
+          Published · {typeof row.published === "string" ? row.published : "Unknown"}
+        </span>
+        <span>Acquired · {row.acquired}</span>
+      </div>
+    </div>
+  );
+}
+
+const noCalendars: Calendars = [];
+export function useHistory(
+  projection: Projection,
+  request: MonitorRequest,
+  revision: string,
+  calendars: Calendars = noCalendars,
+) {
+  const points = useMemo(
+    () => historyPoints(projection, request, revision),
+    [projection, request, revision],
+  );
+  const [picked, pick] = useState<string>();
+  const current =
+    points.find((p) => p.id === picked) ??
+    points.findLast((p) => p.display.mark.instrument === request.selected);
+  const active = useRef(points);
+  useLayoutEffect(() => {
+    active.current = points;
+  }, [points]);
+  function select(id: string) {
+    if (active.current.some((p) => p.id === id)) pick(id);
+  }
+  if (!current)
+    return {
+      history: <p>No checked history available.</p>,
+      source: null,
+      inspected: undefined,
+    };
+  const props = { points, current, select };
+  return {
+    history: <Chart calendars={calendars} key={revision} {...props} />,
+    source: <Sources {...props} />,
+    inspected: current.display,
+  };
+}

@@ -1,0 +1,41 @@
+.monitor-history {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 4px;
+}
+.monitor-history > div:not(.monitor-chart) {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 8px;
+}
+.monitor-history strong {
+  font-size: 16px;
+}
+.monitor-chart {
+  flex: 1;
+  min-height: 94px;
+}
+.monitor-timing {
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitor-dates th {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+}
+.monitor-dates button {
+  min-height: 26px;
+  color: var(--text);
+}
+.monitor-dates [aria-current="true"] > * {
+  background: color-mix(in srgb, var(--cyan) 17%, var(--panel));
+}
+.monitor-dates [aria-current="true"] th {
+  box-shadow: inset 3px 0 var(--cyan);
+}
+.monitor-dates td:last-child {
+  color: var(--text);
+}

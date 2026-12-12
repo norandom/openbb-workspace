@@ -4,6 +4,7 @@ import { createPieLegendBinding } from "./pieLegendBinding";
 interface LegendLifecyclePorts {
   readonly container: HTMLDivElement;
   readonly isActive: () => boolean;
+  readonly selectDatum: (key: string) => void;
   readonly repaint: () => void;
   readonly fail: (error: unknown) => void;
 }
@@ -45,7 +46,18 @@ export function bindLifecycleLegend(
         chart.dispatchAction({ type: "highlight", seriesName: key });
     },
   });
-  const listener = (event: unknown) => binding.handleClick(event);
+  const listener = (event: unknown) => {
+    if (!ports.isActive()) return;
+    binding.handleClick(event);
+    const click = event as { componentType?: string; data?: { id?: unknown } };
+    const id = click?.data?.id;
+    if (click?.componentType !== "series" || typeof id !== "string" || !id) return;
+    try {
+      ports.selectDatum(id);
+    } catch (error) {
+      ports.fail(error);
+    }
+  };
   chart.on?.("click", listener);
   return {
     ...binding,
