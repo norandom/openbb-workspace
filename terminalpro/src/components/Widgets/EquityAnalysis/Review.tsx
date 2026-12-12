@@ -2,10 +2,11 @@ import { Fragment, useId, useState } from "react";
 import Chart from "./Chart";
 import { Ledgers, Verification } from "./Verification";
 import "./review.css";
-import type { Annual, DisplayLine, Snapshot } from "./snapshot";
+import type { Annual, DisplayLine as SourceLine, DisplayPoint, Snapshot } from "./snapshot";
 import "./workspace.css";
 
-import { amount, Citation } from "./Values";
+import { amount, Citation, ScalePicker } from "./Values";
+type DisplayLine = Omit<SourceLine, "points"> & { points: DisplayPoint[] };
 
 function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
   const last = line.points.findLastIndex((p) => p.delta !== 0);
@@ -18,7 +19,7 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
           <b>01</b>
           {line.label}
           <small className="legend">
-            <i /> FMP <i /> Issuer report
+            <i /> FMP <i /> Issuer report · {unit}
           </small>
         </h2>
         <Chart points={line.points.map(p=>({year:p.year,provider:p.provider ?? null, report:p.report ?? null}))} unit={unit} />
@@ -127,7 +128,7 @@ function Matrix({ lines, selected, select, unit }: Selection) {
         <table className="matrix">
           <thead>
             <tr>
-              <th>{unit.slice(0, 3)} million</th>
+              <th>{unit}</th>
               {selected.points.map((p) => (
                 <th key={p.year} colSpan={3} scope="colgroup">
                   FY{p.year}
@@ -192,7 +193,11 @@ type Props = {
   method?: string;
 };
 
-function ReviewHeader({ data, onSwitch, method }: Props) {
+function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props & {
+  unit: string;
+  billions: boolean;
+  change: (value: boolean) => void;
+}) {
   const view = "symbol" in data ? data : null;
   const points = data.lines.flatMap((line) =>
     line.points.map((point) => point.delta),
@@ -221,7 +226,7 @@ function ReviewHeader({ data, onSwitch, method }: Props) {
         {view?.name ?? "SAP SE"}
         <small>
           {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"}{" "}
-          &nbsp; / &nbsp; {data.unit}
+          &nbsp; / &nbsp; {unit}
         </small>
         {method && (
           <a href={method} target="_blank" rel="noopener noreferrer">
@@ -235,7 +240,8 @@ function ReviewHeader({ data, onSwitch, method }: Props) {
         </span>
       </header>
       <div className="headline">
-        <h1>Annual cash flow</h1>
+        <h1>Annual Review</h1>
+        <ScalePicker billions={billions} change={change} />
         <span>
           FY{years[0]} to FY{years[2]}
           {view && " · year end " + date(view.periodEnds[2]).slice(0, 6)}
@@ -263,26 +269,35 @@ function ReviewHeader({ data, onSwitch, method }: Props) {
 export function Review(props: Props) {
   const { data } = props;
   const [id, select] = useState(data.lines[0].id);
-  const selected = data.lines.find((line) => line.id === id) ?? data.lines[0];
+  const [billions, change] = useState(false);
+  const unit = data.unit.slice(0, 3) + (billions ? " billion" : " million");
+  // Scale signed residuals independently of rounded chart labels.
+  const scale = (value: number | null) => value === null ? null : value / 1000;
+  const lines = !billions ? data.lines : data.lines.map(line => ({
+    ...line,
+    points: line.points.map(p => "url" in p
+      ? { ...p, provider: scale(p.provider), report: scale(p.report), delta: scale(p.delta) }
+      : { ...p, provider: p.provider / 1000, report: p.report / 1000, delta: p.delta / 1000 }),
+  }));
+  const selected = lines.find(line => line.id === id) ?? lines[0];
   return (
     <div className="sap-review">
       <main>
-        <ReviewHeader {...props} />
-        <Inspector key={selected.id} line={selected} unit={data.unit} />
+        <ReviewHeader {...props} unit={unit} billions={billions} change={change} />
+        <Inspector key={selected.id} line={selected} unit={unit} />
         <Matrix
-          lines={data.lines}
-          unit={data.unit}
+          lines={lines}
+          unit={unit}
           selected={selected}
           select={select}
         />
         <div className="foot">
-          Δ = FMP less issuer report · Signed amounts in {data.unit.slice(0, 3)}{" "}
-          millions ·
+          Δ = FMP less issuer report · Signed amounts in {unit} ·
           {"checks" in data
             ? " Open and close refer to fiscal year balances"
             : " Published totals for comparison only · See the guide for source editions"}
         </div>
-        {"checks" in data && <Ledgers checks={data.checks} />}
+        {"checks" in data && <Ledgers checks={data.checks} billions={billions} unit={unit} />}
         <Verification
           data={data}
           frozen={

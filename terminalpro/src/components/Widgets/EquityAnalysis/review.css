@@ -340,4 +340,4 @@
   }
 }
 .sap-review .record li { padding: 3px 0; list-style: disc inside; }
-.sap-review .pair select { color: var(--cool); background: var(--panel); font: inherit; cursor: pointer; }
+.sap-review .headline select, .sap-review .pair select { color: var(--cool); background: var(--panel); font: inherit; cursor: pointer; }

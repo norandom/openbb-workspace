@@ -31,7 +31,10 @@ const panels = [
   ],
 ] as const;
 
-export function Ledgers({ checks }: Pick<Snapshot, "checks">) {
+export function Ledgers({ checks, billions, unit }: Pick<Snapshot, "checks"> & {
+  billions: boolean;
+  unit: string;
+}) {
   return (
     <div className="ledgers">
       {panels.map(([title, items, note], i) => (
@@ -43,7 +46,7 @@ export function Ledgers({ checks }: Pick<Snapshot, "checks">) {
           <table>
             <thead>
               <tr>
-                <th>EUR m</th>
+                <th>{unit}</th>
                 {checks.map((c) => (
                   <th key={c.year}>FY{c.year}</th>
                 ))}
@@ -54,7 +57,7 @@ export function Ledgers({ checks }: Pick<Snapshot, "checks">) {
                 <tr key={field}>
                   <th>{label}</th>
                   {checks.map((c) => (
-                    <td key={c.year}>{amount(c[field])}</td>
+                    <td key={c.year}>{amount(c[field] / (billions ? 1000 : 1))}</td>
                   ))}
                 </tr>
               ))}
@@ -80,7 +83,7 @@ export function Ledgers({ checks }: Pick<Snapshot, "checks">) {
 function Steps({ row }: { row: Snapshot["checks"][number] }) {
   return (
     <details>
-      <summary>Recalculate operating cash flow and awards · EUR m</summary>
+      <summary>Recalculate operating cash flow and awards · EUR million (report scale)</summary>
       <p>Operating cash flow excluding signed interest lines</p>
       <code>
         {amount(row.operating)} − ({amount(row.received)}) − ({amount(row.paid)}

@@ -89,7 +89,7 @@ export default function Chart({
                     width="54"
                     height={Math.abs(value) * scale}
                   >
-                    <title>{`${points[index].label ?? year} ${kind.toUpperCase()} ${label}`}</title>
+                    <title>{`${points[index].label ?? year} ${kind.toUpperCase()} ${label} ${unit}`}</title>
                   </rect>
                   <text
                     className={kind}

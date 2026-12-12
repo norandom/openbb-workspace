@@ -15,3 +15,19 @@ export function Citation({ year, page }: { year: number; page: number }) {
     </a>
   );
 }
+
+export function ScalePicker({ billions, change }: {
+  billions: boolean;
+  change: (billions: boolean) => void;
+}) {
+  return (
+    <label>
+      Display{" "}
+      <select aria-label="Display scale" value={billions ? "bn" : "m"}
+        onChange={event => change(event.target.value === "bn")}>
+        <option value="m">Millions</option>
+        <option value="bn">Billions</option>
+      </select>
+    </label>
+  );
+}

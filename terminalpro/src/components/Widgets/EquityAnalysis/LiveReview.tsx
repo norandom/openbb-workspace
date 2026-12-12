@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import Chart from "./Chart";
 import { cashCheck, validateLive, type Live, type LiveLine } from "./live";
-import { amount } from "./Values";
+import { amount, ScalePicker } from "./Values";
 
 type Props = { base: string; symbol: string; method: string };
 
@@ -51,7 +51,7 @@ export function LiveReview({ base, symbol, method }: Props) {
   );
 }
 
-function StatementPlot({ line }: { line: LiveLine }) {
+function StatementPlot({ line, billions }: { line: LiveLine; billions: boolean }) {
   const reported = line.points.filter((p) => p.exact !== null);
   const currencies = new Set(reported.map((p) => p.currency));
   if (currencies.size !== 1 || !reported[0]?.currency)
@@ -61,11 +61,11 @@ function StatementPlot({ line }: { line: LiveLine }) {
         observations below.
       </p>
     );
-  const unit = reported[0].currency + " m";
+  const unit = reported[0].currency + (billions ? " billion" : " million");
   const points = line.points.map((p) => ({
     year: Number(p.periodEnd.slice(0, 4)),
     label: p.periodEnd,
-    provider: p.provider === null ? null : p.provider / 1e6,
+    provider: p.provider === null ? null : p.provider / (billions ? 1e9 : 1e6),
     report: null,
   }));
   return (
@@ -80,8 +80,8 @@ function StatementPlot({ line }: { line: LiveLine }) {
   );
 }
 
-function displayMillions(value: number) {
-  const scaled = value / 1e6;
+function displayScaled(value: number, billions: boolean) {
+  const scaled = value / (billions ? 1e9 : 1e6);
   return scaled && Math.abs(scaled) < 1e-8
     ? scaled.toExponential(3).replace("-", "−")
     : amount(scaled);
@@ -107,6 +107,7 @@ function AnnualStatements({
     view.lines.find((l) => l.id === "free_cash_flow") ?? view.lines[0],
   );
   const [index, year] = useState(view.periodEnds.length - 1);
+  const [billions, change] = useState(false);
   const point = selected.points[index];
   const group = useId();
   return (
@@ -136,7 +137,8 @@ function AnnualStatements({
           </span>
         </header>
         <div className="headline">
-          <h1>Annual cash flow</h1>
+          <h1>Annual Review</h1>
+          <ScalePicker billions={billions} change={change} />
           <span>FMP · {view.periodEnds.length} period ends</span>
           <span className="status">
             Provider statements · No report comparison
@@ -144,11 +146,11 @@ function AnnualStatements({
         </div>
         <section className="pair">
           <article>
-            <StatementPlot line={selected} />
+            <StatementPlot line={selected} billions={billions} />
           </article>
           <aside>
             <h2>
-              <b>02</b>Source observation
+              <b>02</b>Source observation · original units
               <small>
                 <select
                   aria-label="Statement period end"
@@ -186,7 +188,7 @@ function AnnualStatements({
         <section>
           <h2>
             <b>03</b>Statement observations{" "}
-            <small>Millions · reporting currency per cell</small>
+            <small>{billions ? "Billions" : "Millions"} · reporting currency per cell</small>
           </h2>
           <div
             className="scroll"
@@ -221,9 +223,9 @@ function AnnualStatements({
                       <td key={p.periodEnd} title={p.exact ?? "Missing"}>
                         {p.provider === null
                           ? "—"
-                          : displayMillions(p.provider) +
+                          : displayScaled(p.provider, billions) +
                             " " +
-                            (p.currency ?? "?")}
+                            (p.currency ?? "unit unknown") + (billions ? " bn" : " m")}
                       </td>
                     ))}
                   </tr>
