@@ -20,6 +20,7 @@ import { cn, saveToLS } from "~/lib/utils";
 import DragFileHere from "./AI/DragFileHere";
 import { useDragAndDropFiles } from "./GridLayout.hooks";
 import Icon from "./Icon";
+import { useMonitorGrid } from "./Widgets/Monitor/Slot";
 
 function setPointerEvents(removeClass = true) {
   const workarea = document.getElementById("workarea");
@@ -62,7 +63,7 @@ export const resizeHandle = (resizeHandle: string, ref: LegacyRef<HTMLDivElement
   );
 };
 
-export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
+const ResponsiveGrid = forwardRef<HTMLDivElement, GridLayoutProps>(
   (props, _forwardedRef) => {
     const {
       children,
@@ -389,6 +390,10 @@ export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
       </div>
     );
   },
+);
+
+export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>((props, ref) =>
+  useMonitorGrid(props.saveTab, props.children) ?? <ResponsiveGrid ref={ref} {...props} />,
 );
 
 export default memo(GridLayout);

@@ -1,3 +1,4 @@
+import { monitorDeclaration } from "~/lib/monitor/catalog";
 import { z } from "zod";
 import {
   ChartViewOptionsSchema,
@@ -230,7 +231,8 @@ const nativeWidgetSchema = z.object({
   "Stories require the native declaration.",
 );
 type NativeStoryWidget = Omit<z.output<typeof nativeWidgetSchema>, "type"> & {
-  type: z.output<typeof researchStoryDeclaration>["type"] | typeof EVENTS_DOCUMENTS_STORY_ID;
+  type: z.output<typeof researchStoryDeclaration>["type"] | typeof EVENTS_DOCUMENTS_STORY_ID
+    | z.output<typeof monitorDeclaration>["type"];
 };
 const storyWidgetSchema = researchStoryDeclaration.transform(
   (widget): NativeStoryWidget => ({ ...widget, params: [] }),
@@ -238,8 +240,11 @@ const storyWidgetSchema = researchStoryDeclaration.transform(
 const eventsWidgetSchema = eventsDocumentsDeclaration.transform(
   (widget): NativeStoryWidget => ({ ...widget, params: [] }),
 );
+const monitorWidgetSchema = monitorDeclaration.transform(
+  (widget): NativeStoryWidget => ({ ...widget, params: [] }),
+);
 const widgetSchemaBase = z
-  .union([endpointWidgetSchema, nativeWidgetSchema, storyWidgetSchema, eventsWidgetSchema])
+  .union([endpointWidgetSchema, nativeWidgetSchema, storyWidgetSchema, eventsWidgetSchema, monitorWidgetSchema])
   .meta({ id: "Widget" });
 
 export const widgetSchema = z

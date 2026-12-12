@@ -10,6 +10,7 @@ export const WidgetVizTypes = [
   "company_documents",
   "research_story",
   "events_documents_story",
+  "qopenbb_market_monitor",
   "file_viewer",
   "html",
   "iframe",

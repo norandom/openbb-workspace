@@ -2192,6 +2192,76 @@
             "description"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "widgetId": {
+              "type": "string",
+              "const": "qopenbb_market_monitor"
+            },
+            "type": {
+              "type": "string",
+              "const": "qopenbb_market_monitor"
+            },
+            "name": {
+              "type": "string",
+              "const": "Market Monitor"
+            },
+            "category": {
+              "type": "string",
+              "const": "Markets"
+            },
+            "description": {
+              "type": "string",
+              "const": "Review macro series, equity funds and commodity exposures over one shared window."
+            },
+            "disableRetrievalForCopilot": {
+              "type": "boolean",
+              "const": true
+            },
+            "showTitle": {
+              "type": "boolean",
+              "const": false
+            },
+            "gridData": {
+              "type": "object",
+              "properties": {
+                "w": {
+                  "type": "number",
+                  "const": 40
+                },
+                "h": {
+                  "type": "number",
+                  "const": 25
+                }
+              },
+              "required": [
+                "w",
+                "h"
+              ],
+              "additionalProperties": false
+            },
+            "params": {
+              "maxItems": 0,
+              "type": "array",
+              "items": {
+                "not": {}
+              }
+            }
+          },
+          "required": [
+            "widgetId",
+            "type",
+            "name",
+            "category",
+            "description",
+            "disableRetrievalForCopilot",
+            "showTitle",
+            "gridData",
+            "params"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -3611,6 +3681,7 @@
             "company_documents",
             "research_story",
             "events_documents_story",
+            "qopenbb_market_monitor",
             "file_viewer",
             "html",
             "iframe",

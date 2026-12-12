@@ -1,0 +1,31 @@
+.monitor-grid {
+  display: grid;
+  grid-template-rows: 36px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+.monitor-navigation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.monitor-navigation > [data-widget-id] {
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+}
+.monitor-navigation .widgetContent > div[class~="group/widget"] {
+  padding-block: 2px;
+}
+.monitor-content {
+  overflow: hidden;
+}
+.monitor-surface {
+  height: 100%;
+  overflow: auto;
+}
+@media (width < 720px) {
+  .monitor-navigation > strong {
+    display: none;
+  }
+}

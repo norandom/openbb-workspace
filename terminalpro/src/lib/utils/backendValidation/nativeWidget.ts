@@ -1,3 +1,4 @@
+import { MONITOR_WIDGET } from "~/lib/monitor/state";
 import { isResearchStoryWidget, RESEARCH_STORY_ID } from "~/lib/modeling/storyState";
 import type { Source } from "~/lib/state/backendConnector";
 import {
@@ -17,6 +18,7 @@ export function isEndpointlessNativeWidget(widget: {
   return (
     (widget.type === "company_research" ||
       widget.type === RESEARCH_STORY_ID ||
+      widget.type === MONITOR_WIDGET ||
       widget.type === EVENTS_DOCUMENTS_STORY_ID) &&
     widget.endpoint === undefined &&
     widgetSchema.safeParse(widget).success

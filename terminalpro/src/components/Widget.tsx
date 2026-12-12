@@ -1,3 +1,5 @@
+import { MONITOR_WIDGET } from "~/lib/monitor/state";
+import { Surface } from "./Widgets/Monitor/Surface";
 import posthog from "posthog-js";
 import { Suspense, useMemo } from "react";
 import { ErrorBoundary } from "react-error-boundary";
@@ -49,7 +51,7 @@ export function WidgetWrapper(props: { uuid: string; activeDashboardId: string }
   const element = useMemo(
     () => (
       <WidgetProvider {...value}>
-        <RenderIfVisible>
+        <RenderIfVisible initialVisible={widgetId === MONITOR_WIDGET}>
           <Suspense fallback={<WidgetFallback key={`widget-fallback-${uuid}`} />}>
             <WidgetComponent />
           </Suspense>
@@ -130,6 +132,10 @@ export function WidgetComponent() {
   const { widget, widgetFromJSON } = useWidgetContext();
   if (!widget?.widgetId) {
     return null;
+  }
+
+  if (widget.widgetId === MONITOR_WIDGET && widget.type === MONITOR_WIDGET) {
+    return <Surface instanceId={widget.id} />;
   }
 
   const endpointUrl = widget?.endpoint?.url;

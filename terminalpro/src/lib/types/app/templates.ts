@@ -1,3 +1,4 @@
+import { initializeMonitor } from "~/lib/monitor/catalog";
 import { z } from "zod";
 import { projectEventsDocumentsLayout } from "~/lib/eventsDocuments/state";
 import {
@@ -47,6 +48,7 @@ export const TemplateLayoutItemSchema = z
   .meta({ id: "Layout" });
 
 const templateShapeDefinition = {
+  template: z.literal("market-monitor").optional(),
   templateId: z.string().optional(),
   id: z
     .string()
@@ -119,6 +121,10 @@ export const backendTemplateSchema = z
     })),
   })
   .transform((val, context) => {
+    if (!initializeMonitor(val)) {
+      context.addIssue({ code: "custom", message: "Invalid Market Monitor template." });
+      return z.NEVER;
+    }
     for (const [tabId, tab] of Object.entries(val.tabs)) {
       for (const [index, layout] of tab.layout.entries()) {
         if (layout.i !== RESEARCH_STORY_ID) continue;

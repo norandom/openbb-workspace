@@ -1,3 +1,5 @@
+import { hasMonitorIdentity } from "~/lib/monitor/catalog";
+import { MONITOR_WIDGET } from "~/lib/monitor/state";
 import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import {
@@ -42,12 +44,13 @@ export function isEventsDocumentsWidget(widget?: WidgetIdentity | null) {
 }
 
 export function hasNativeStoryIdentity(widget?: WidgetIdentity | null) {
-  return Boolean(widget && (isResearchStoryWidget(widget) ||
+  return Boolean(widget && (hasMonitorIdentity(widget) || isResearchStoryWidget(widget) ||
     widget.defaultViz === RESEARCH_STORY_ID || isEventsDocumentsWidget(widget)));
 }
 
 export function hasMatchingNativeStoryKey(key: string, widget: WidgetIdentity) {
-  return (key === RESEARCH_STORY_ID) === isResearchStoryWidget(widget) &&
+  return (key === MONITOR_WIDGET) === hasMonitorIdentity(widget) &&
+    (key === RESEARCH_STORY_ID) === isResearchStoryWidget(widget) &&
     (key === EVENTS_DOCUMENTS_STORY_ID) === isEventsDocumentsWidget(widget);
 }
 
