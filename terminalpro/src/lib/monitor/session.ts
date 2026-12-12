@@ -29,12 +29,19 @@ export function groups(context: MonitorContext) {
   return [...buckets.values()].map((ids) => {
     const includes = (id: string) => ids.includes(id);
     const focus = selected && includes(selected) ? selected : null;
+    const peer = focus && comparison && includes(comparison) ? comparison : null;
+    // The listener requires a selection for history and two distinct operands
+    // for comparison. Unrelated groups still supply ordinary watchlist rows.
+    const needsFocus = context.scope === "history" || context.scope === "comparison";
+    const incomplete =
+      !focus || (context.scope === "comparison" && (!peer || peer === focus));
     return {
       ...context,
+      scope: needsFocus && incomplete ? ("monitor" as const) : context.scope,
       members: ids,
       active: active.filter(includes),
       selected: focus,
-      comparison: focus && comparison && includes(comparison) ? comparison : null,
+      comparison: peer,
     };
   });
 }

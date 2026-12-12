@@ -84,3 +84,28 @@ it("allocates a later generation when a context is replaced and restored", async
   expect(read().request!.generation).toBeGreaterThan(first);
   session.clear();
 });
+
+it("keeps background groups on the watchlist when inspecting gas history", () => {
+  const members = ["fred:DCOILWTICO", "fred:DHHNGSP", "fmp:X:GLD:USD:fund"];
+  const panels = groups({
+    ...req,
+    role: "commodities",
+    members,
+    active: members,
+    selected: members[1],
+  });
+  expect(panels.map((p) => p.scope)).toEqual(["monitor", "history", "monitor"]);
+});
+
+it("requests a comparison only for a group containing two distinct operands", () => {
+  const members = ["A", "B", "fmp:X:I:USD:index"];
+  const context = { ...req, members, active: members, scope: "comparison" as const };
+  expect(groups({ ...context, comparison: "B" }).map((p) => p.scope)).toEqual([
+    "comparison",
+    "monitor",
+  ]);
+  for (const comparison of [null, "A"])
+    expect(groups({ ...context, comparison }).every((p) => p.scope === "monitor")).toBe(
+      true,
+    );
+});
