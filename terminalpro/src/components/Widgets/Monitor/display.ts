@@ -10,6 +10,7 @@ import {
   shift,
   times,
 } from "./amounts";
+import { chainBreak } from "./chainBreak";
 import { type Finding, type Observation, recompute, unitOf } from "./recompute";
 
 export type { Scale };
@@ -49,7 +50,7 @@ function render(
   const unit = (effective === "native" ? "" : `${effective} `) + nativeUnit;
   const movement =
     !!finding &&
-    ["rate_bp", "native", "points", "return_pct", "relative_pp"].includes(
+    ["rate_bp", "native", "points", "return_pct", "relative_pp", "spread"].includes(
       finding.method_id,
     );
   const formatValue = format(
@@ -240,6 +241,13 @@ export function project(snapshot: Snapshot, scale: Scale, req: MonitorRequest) {
     try {
       requireMatch(valid);
       const rows = f.operands.map((o) => checkedSource(s, lookup, o.observation_key));
+      if (mark.scope === "chain" && f.method_id === "spread" && rows.length === 2) {
+        const reason = chainBreak(rows[0], rows[1]);
+        if (reason) {
+          blocked.push({ mark, reason });
+          continue;
+        }
+      }
       const { amount, unit } = recompute(f, rows, s, req);
       results.push(render(s, scale, mark, rows, f, amount, unit));
     } catch {

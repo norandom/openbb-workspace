@@ -22,3 +22,18 @@
   background: var(--heading);
   text-decoration: underline;
 }
+.commodity-point button {
+  display: grid;
+  width: 100%;
+  padding: 4px;
+  border-left: 3px solid transparent;
+  white-space: normal;
+}
+.commodity-point button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--heading);
+}
+.commodity-curve {
+  width: 100%;
+  max-height: 110px;
+}

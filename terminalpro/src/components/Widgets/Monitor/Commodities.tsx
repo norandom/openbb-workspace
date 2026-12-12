@@ -5,6 +5,8 @@ import type { MarketView, ViewInput } from "./view";
 
 import "./commodity.css";
 
+import { Chain, chainPoints } from "./Chain";
+
 const groups = [
   "Physical benchmarks",
   "Listed funds",
@@ -192,6 +194,7 @@ function Alternatives({
   const reason =
     failure?.code ??
     input.projection.blocked.find((b) => b.mark.scope === "chain")?.reason;
+  const points = chainPoints(histories);
   const expiries = new Set(
     [...histories.values()].flatMap((history) => {
       const c = history.at(-1)?.sources[0].candidate;
@@ -199,11 +202,12 @@ function Alternatives({
     }),
   );
   if (
-    !reason &&
-    expiries.size >= 2 &&
-    input.projection.results.some(({ mark }) => mark.scope === "chain")
+    !failure &&
+    input.projection.results.some(
+      (d) => d.mark.scope === "chain" && d.sources.every((o) => points.includes(o)),
+    )
   )
-    return null;
+    return <Chain key={input.snapshot.revision} input={input} points={points} />;
   const pair = comparison(histories, input.request.selected);
   const references = [...histories.values()].flatMap((h) => {
     const o = h.at(-1)?.sources[0];

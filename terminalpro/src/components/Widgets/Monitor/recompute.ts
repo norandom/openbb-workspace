@@ -1,6 +1,8 @@
 import type { MonitorRequest, Snapshot } from "../../../lib/monitor/contract";
 import { type Amount, difference, exact, ratio, requireMatch, times } from "./amounts";
 
+import { chainBreak } from "./chainBreak";
+
 export type Observation = Snapshot["observations"][number];
 export type Finding = Extract<Snapshot["findings"][number], { status: "checked" }>;
 const hundred = exact("100");
@@ -35,7 +37,7 @@ function factor(row: Observation, method: string) {
           row.basis === "splits_only" &&
           typeof row.session === "string",
       );
-    } else requireMatch(["native", "return_pct", "indexed"].includes(method));
+    } else requireMatch(["native", "return_pct", "indexed", "spread"].includes(method));
   }
   return scale;
 }
@@ -118,6 +120,14 @@ function change(
   req: MonitorRequest,
 ) {
   const { method_id: method, mark } = f;
+  if (mark.scope === "chain") {
+    requireMatch(rows.length === 2 && !chainBreak(rows[0], rows[1]));
+    return {
+      amount: difference(values[1], values[0]),
+      expression: `${terms[1]} − ${terms[0]}`,
+      unit: unitOf(rows[0]),
+    };
+  }
   const relative = method === "relative_pp";
   requireMatch(rows.length === (relative ? 4 : 2));
   pair(rows[0], rows[1], mark.observed);
@@ -222,7 +232,18 @@ export function recompute(
       exact(f.residual).n === 0n &&
       exact(f.tolerance).n === 0n,
   );
-  if (mark.scope === "history") {
+  if (mark.scope === "chain") {
+    requireMatch(
+      req.role === "commodities" &&
+        method === "spread" &&
+        rows.length === 2 &&
+        rows.every((o) => req.active.includes(o.candidate.key)) &&
+        mark.instrument === rows[0].candidate.key &&
+        mark.observed === rows[0].observed &&
+        mark.measure === `spread.${rows[1].candidate.key}` &&
+        !s.failures.some((f) => f.scope === "chain"),
+    );
+  } else if (mark.scope === "history") {
     requireMatch(
       [`window.${method}`, `previous.${method}`].includes(mark.measure) &&
         ["native", "rate_bp", "points", "return_pct"].includes(method),

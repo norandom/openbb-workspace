@@ -170,7 +170,11 @@ function Inspector({
       <div>
         Source {d.source} · Math {d.arithmetic} · Freshness {d.freshness}
       </div>
-      <Export {...context} />
+      {d.sources.some((o) => o.candidate.kind === "contract") ? (
+        <span>Contract export unavailable</span>
+      ) : (
+        <Export {...context} />
+      )}
       {kind && (
         <Dialog title={actions[kind]} close={close}>
           <p>
@@ -214,6 +218,14 @@ export function useInspector(
     request,
   ]);
   return {
+    verifyLabel:
+      display.mark.scope === "chain"
+        ? display.sources
+            .map((o) => o.candidate.identifier)
+            .reverse()
+            .join(" − ")
+        : (display.sources.find((o) => o.candidate.key === display.mark.instrument)
+            ?.candidate.identifier ?? display.mark.instrument),
     verify: (
       <Inspector
         key={key}

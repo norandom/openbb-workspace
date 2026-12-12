@@ -35,6 +35,7 @@ type Props = Controls & {
   history?: ReactNode;
   context?: ReactNode;
   verify?: ReactNode;
+  verifyLabel?: string;
   footer?: ReactNode;
   onEvidence?: (kind: keyof typeof actions) => void;
   onSelect?: (id: string) => void;
@@ -125,7 +126,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         </div>
       </Panel>
       <Panel area="verify" id={evidence}>
-        <h2>05 Verify · {label}</h2>
+        <h2>05 Verify · {props.verifyLabel ?? label}</h2>
         <div className="monitor-body">{props.verify}</div>
         <div className="monitor-actions">
           {(Object.keys(actions) as (keyof typeof actions)[]).map((key, i) => (
