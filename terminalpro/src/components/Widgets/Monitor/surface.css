@@ -1,13 +1,53 @@
 .monitor-grid {
+  --bg: var(--q-bg, #f0f4f8);
+  --panel: var(--q-panel, #f8fafc);
+  --heading: var(--q-heading, #e6edf4);
+  --rule: var(--q-rule, #c4d1de);
+  --text: var(--q-text, #25364a);
+  --amber: var(--q-amber, #865000);
+  --cyan: var(--q-cyan, #006d79);
+  --muted: #495e72;
+  --rise: #00582f;
+  --fall: #a11529;
   display: grid;
   grid-template-rows: 36px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
+  container: monitor / inline-size;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px / 1.35 var(--q-mono, "DejaVu Sans Mono", monospace);
+  font-variant-numeric: tabular-nums;
+}
+.dark .monitor-grid {
+  --bg: var(--q-bg, #090e14);
+  --panel: var(--q-panel, #0e151d);
+  --heading: var(--q-heading, #1b2836);
+  --rule: var(--q-rule, #2a3846);
+  --text: var(--q-text, #e4edf5);
+  --amber: var(--q-amber, #ffb648);
+  --cyan: var(--q-cyan, #51d6dc);
+  --muted: #a8b8c9;
+  --rise: #53f3a5;
+  --fall: #ff8190;
+}
+.monitor-grid :focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
 }
 .monitor-navigation {
   display: flex;
   align-items: center;
-  gap: 12px;
+  background: var(--heading);
+}
+.monitor-navigation > strong {
+  flex: 0 0 315px;
+  font-size: 16px;
+}
+.monitor-navigation span {
+  font-size: 19px;
+  color: var(--amber);
+  margin-inline: 12px 20px;
 }
 .monitor-navigation > [data-widget-id] {
   min-width: 0;
@@ -15,7 +55,25 @@
   height: 100%;
 }
 .monitor-navigation .widgetContent > div[class~="group/widget"] {
-  padding-block: 2px;
+  padding: 0;
+  gap: 0;
+  background: var(--heading);
+}
+.monitor-navigation .widgetContent > div[class~="group/widget"] > button {
+  flex: 0 0 170px;
+  text-align: left;
+  border-radius: 0;
+  padding: 0 12px;
+  height: 100%;
+  color: var(--muted);
+  font: bold 15px var(--q-mono, monospace);
+}
+.monitor-navigation .widgetContent > div[class~="group/widget"] > button.font-medium {
+  background: var(--amber);
+  color: var(--bg);
+}
+.monitor-navigation .widgetContent > div[class~="group/widget"] > button:focus-visible {
+  outline-color: currentColor;
 }
 .monitor-content {
   overflow: hidden;
@@ -23,9 +81,149 @@
 .monitor-surface {
   height: 100%;
   overflow: auto;
+  display: grid;
+  padding-inline: 6px;
+  grid-template-columns: minmax(0, 62fr) minmax(0, 38fr);
+  grid-template-rows: max-content minmax(208px, 270fr) 174px minmax(174px, 218fr) 32px;
+  grid-template-areas: "controls controls" "monitor history" "monitor source" "context verify" "footer footer";
+  gap: 6px;
 }
-@media (width < 720px) {
+.monitor-controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 36px;
+  margin-bottom: -6px;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+.monitor-controls > :first-child {
+  color: var(--cyan);
+  margin-right: auto;
+}
+.monitor-controls > :nth-child(3) {
+  color: var(--muted);
+  margin-right: auto;
+}
+.monitor-surface > [data-area] {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+.monitor-surface > [data-area] > h2 {
+  color: var(--amber);
+  margin: 0;
+  background: var(--heading);
+  font: bold 14px / 20px var(--q-mono, monospace);
+  text-transform: uppercase;
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.monitor-surface > [data-area="monitor"] {
+  grid-area: monitor;
+}
+.monitor-surface > [data-area="history"] {
+  grid-area: history;
+}
+.monitor-surface > [data-area="source"] {
+  grid-area: source;
+}
+.monitor-surface > [data-area="context"] {
+  grid-area: context;
+}
+.monitor-surface > [data-area="verify"] {
+  grid-area: verify;
+  scroll-margin-top: 36px;
+}
+.monitor-body {
+  overflow: auto;
+  flex: 1;
+  padding: 10px 14px;
+}
+[data-area="source"] > .monitor-body {
+  padding: 4px;
+}
+.monitor-selection {
+  grid-area: monitor;
+  z-index: 1;
+  justify-self: end;
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  background: var(--heading);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 28px;
+  margin: 1px;
+  max-width: 55%;
+}
+.monitor-selection > span {
+  overflow: auto;
+  white-space: nowrap;
+}
+.monitor-selection > a {
+  white-space: nowrap;
+  color: var(--cyan);
+}
+.monitor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 0 12px 8px;
+  color: var(--amber);
+}
+.monitor-actions :where(button) {
+  min-height: 30px;
+}
+.monitor-grid button:enabled:hover {
+  text-decoration: underline;
+}
+.monitor-surface > footer {
+  grid-area: footer;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 4px 6px;
+  overflow: auto;
+}
+@container monitor (width < 1200px) {
+  .monitor-navigation > strong {
+    flex-basis: 275px;
+  }
+  .monitor-navigation .widgetContent > div[class~="group/widget"] > button {
+    flex: 1;
+    text-align: center;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+  .monitor-surface {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: max-content 32px minmax(450px, 1fr) 260px 230px auto;
+    grid-template-areas: "controls controls" "selection selection" "monitor monitor" "history source" "context verify" "footer footer";
+  }
+  .monitor-selection {
+    grid-area: selection;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    justify-self: stretch;
+    justify-content: space-between;
+    max-width: none;
+  }
+}
+@container monitor (width < 720px) {
   .monitor-navigation > strong {
     display: none;
+  }
+  .monitor-surface {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content 32px 450px 270px 180px 230px 260px auto;
+    grid-template-areas: "controls" "selection" "monitor" "history" "source" "context" "verify" "footer";
   }
 }

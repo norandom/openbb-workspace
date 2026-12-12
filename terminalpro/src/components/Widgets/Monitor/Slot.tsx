@@ -13,7 +13,6 @@ import { type MonitorSlot, monitorSlot } from "~/lib/monitor/slot";
 import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
 import { RepairMonitor, SlotContext } from "./Surface";
-import "./surface.css";
 
 function useBounds() {
   const ref = useRef<HTMLDivElement>(null);
@@ -60,7 +59,9 @@ function MeasuredSlot({ children, slot }: { children: ReactNode; slot: MonitorSl
     <SlotContext.Provider value={slot}>
       <div className="monitor-grid">
         <div className="monitor-navigation">
-          <strong>QOpenBB Market Monitor</strong>
+          <strong>
+            <span>QOpenBB</span> MARKET MONITOR
+          </strong>
           {nav}
         </div>
         <div ref={ref} className="monitor-content">
