@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { GridLayout } from "~/components/GridLayout";
 import { Surface } from "~/components/Widgets/Monitor/Surface";
@@ -173,4 +174,52 @@ it("keeps an unrelated Bond Market Monitor app in its ordinary grid", () => {
   );
   expect(screen.getByText("Ordinary grid")).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+it("navigates only native tabs and restores the last row after a keyed route remount", async () => {
+  shell.data = provision();
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(() => new DOMRect(0, 0, 1440, 748));
+  const user = userEvent.setup();
+  const activate = vi.fn((id: string) => {
+    shell.tab = id;
+  });
+  function route() {
+    return (
+      <GridLayout saveTab key={shell.tab}>
+        <div data-widget-id="nav">
+          <div className="group/widget">
+            {Object.values(app.tabs).map(({ id }) => (
+              <button type="button" key={id} onClick={() => activate(id)}>
+                {id}
+              </button>
+            ))}
+            <div>
+              <button type="button">Edit</button>
+            </div>
+          </div>
+        </div>
+        <div data-widget-id={`instance-${shell.tab}`}>
+          <Surface instanceId={`instance-${shell.tab}`} onSelect={vi.fn()} />
+        </div>
+      </GridLayout>
+    );
+  }
+  shell.tab = "01-macro";
+  const { rerender } = render(route());
+  const button = (name: string) => screen.getByRole("button", { name });
+  button("T10YIE").focus();
+  button("01-macro").focus();
+  await user.keyboard("{ArrowLeft}");
+  expect(button("03-commodities")).toHaveFocus();
+  await user.keyboard("{ArrowRight}{ArrowRight}");
+  expect(button("02-equities")).toHaveFocus();
+  expect(activate).not.toHaveBeenCalled();
+  await user.keyboard("{Enter}");
+  expect(activate).toHaveBeenCalledOnce();
+  rerender(route());
+  await user.click(button("01-macro"));
+  rerender(route());
+  expect(button("T10YIE")).toHaveFocus();
+  rect.mockRestore();
 });

@@ -1,5 +1,8 @@
 import { createContext, type ReactNode, useContext, useId } from "react";
 import type { MonitorSlot } from "~/lib/monitor/slot";
+import { type Controls, Popover, Strip } from "./Controls";
+import { useCommands } from "./focus";
+import { actions } from "./keys";
 import {
   instrumentLabel,
   type MonitorRow,
@@ -7,6 +10,7 @@ import {
   SourceTable,
   Watchlist,
 } from "./Tables";
+import "./commands.css";
 import "./surface.css";
 import "./tables.css";
 
@@ -20,8 +24,7 @@ export function RepairMonitor() {
   );
 }
 
-const actions = { source: "Source rows", method: "Method", checks: "Checks" } as const;
-type Props = {
+type Props = Controls & {
   instanceId: string;
   rows?: readonly MonitorRow[];
   sources?: readonly SourceRow[];
@@ -34,34 +37,10 @@ type Props = {
   onSelect?: (id: string) => void;
 };
 
-function Strip({ window }: { window: MonitorSlot["state"]["window"] }) {
-  return (
-    <>
-      <button type="button" disabled>
-        › Find instrument or series
-      </button>
-      <span>
-        {window.start} – {window.end}
-      </span>
-      <span>
-        AS OF {window.cutoff} {window.zone}
-      </span>
-      <span>No snapshot</span>
-      <button type="button" disabled>
-        Refresh
-      </button>
-      <button type="button" disabled>
-        Focus
-      </button>
-      <button type="button" disabled>
-        Keys
-      </button>
-    </>
-  );
-}
-
 function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
   const { active } = slot;
+  const state = useCommands(active.widget_id, active.view.last_focus, props);
+
   const { selected, members } = active.view;
   const { onEvidence } = props;
   const label = instrumentLabel(selected);
@@ -79,33 +58,61 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
       date: "—",
     }));
   return (
-    <>
+    <section
+      ref={state.root}
+      className="monitor-surface"
+      aria-label={active.role}
+      data-role={active.role}
+      data-focus={state.focused}
+      onFocus={state.remember}
+      onKeyDown={state.keys}
+    >
       <header className="monitor-controls">
-        {props.controls ?? <Strip window={slot.state.window} />}
+        {props.controls ?? (
+          <Strip
+            actions={props}
+            value={slot.state.window}
+            toggle={state.toggle}
+            focused={!!state.focused}
+            selected={selected}
+            open={state.show}
+          />
+        )}
       </header>
       <div className="monitor-selection">
         <span>Selected · {label}</span>
         <a href={`#${evidence}`}>Evidence ↓</a>
       </div>
-      <section data-area="monitor">
+      <Panel area="monitor">
         <h2>01 {active.role} watchlist</h2>
-        <Watchlist rows={rows} selected={selected} onSelect={props.onSelect} />
-      </section>
-      <section data-area="history">
+        <Watchlist
+          rows={rows}
+          selected={selected}
+          onSelect={
+            props.onSelect
+              ? (id) => {
+                  props.onSelect?.(id);
+                  state.inspect();
+                }
+              : undefined
+          }
+        />
+      </Panel>
+      <Panel area="history">
         <h2>02 History · {label}</h2>
         <div className="monitor-body">{props.history}</div>
-      </section>
-      <section data-area="source">
+      </Panel>
+      <Panel area="source">
         <h2>03 Source observations</h2>
         <div className="monitor-body">
           <SourceTable sources={props.sources ?? []} />
         </div>
-      </section>
-      <section data-area="context">
+      </Panel>
+      <Panel area="context">
         <h2>04 Context</h2>
         <div className="monitor-body">{props.context}</div>
-      </section>
-      <section data-area="verify" id={evidence} tabIndex={-1}>
+      </Panel>
+      <Panel area="verify" id={evidence}>
         <h2>05 Verify · {label}</h2>
         <div className="monitor-body">{props.verify}</div>
         <div className="monitor-actions">
@@ -120,22 +127,53 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
             </button>
           ))}
         </div>
-      </section>
+      </Panel>
       <footer>{props.footer}</footer>
-    </>
+      <div role="status" className="monitor-announcement" aria-atomic="true">
+        {announcement(props.rows, selected)}
+      </div>
+      {state.overlay && (
+        <Popover
+          name={state.overlay}
+          actions={props}
+          value={slot.state.window}
+          close={state.close}
+        />
+      )}
+    </section>
   );
 }
 
 export function Surface(props: Props) {
   const slot = useContext(SlotContext);
   if (!slot || slot.active.widget_id !== props.instanceId) return <RepairMonitor />;
+  return <Areas key={props.instanceId} slot={slot} props={props} />;
+}
+function announcement(rows: Props["rows"], selected: string | null) {
+  const row = rows?.find((item) => item.id === selected);
+  return row
+    ? [instrumentLabel(row.id), row.name, row.date, row.unit, row.last].join(" · ")
+    : "";
+}
+
+function Panel({
+  area,
+  id,
+  children,
+}: {
+  area: string;
+  id?: string;
+  children: ReactNode;
+}) {
   return (
     <section
-      className="monitor-surface"
-      aria-label={slot.active.role}
-      data-role={slot.active.role}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: Each panel is a keyboard target for focus mode and Verify commands.
+      tabIndex={0}
+      data-area={area}
+      id={id}
+      aria-label={area === "monitor" ? "Watchlist" : area}
     >
-      <Areas slot={slot} props={props} />
+      {children}
     </section>
   );
 }

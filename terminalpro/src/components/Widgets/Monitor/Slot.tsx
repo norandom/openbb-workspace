@@ -12,6 +12,8 @@ import { useTabContext } from "~/lib/contexts/TabContext";
 import { type MonitorSlot, monitorSlot } from "~/lib/monitor/slot";
 import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
+import { FocusContext } from "./focus";
+import { navigate } from "./keys";
 import { RepairMonitor, SlotContext } from "./Surface";
 
 function useBounds() {
@@ -58,7 +60,7 @@ function MeasuredSlot({ children, slot }: { children: ReactNode; slot: MonitorSl
   return (
     <SlotContext.Provider value={slot}>
       <div className="monitor-grid">
-        <div className="monitor-navigation">
+        <div className="monitor-navigation" onKeyDown={navigate}>
           <strong>
             <span>QOpenBB</span> MARKET MONITOR
           </strong>
@@ -80,15 +82,18 @@ export function useMonitorGrid(saveTab: boolean | undefined, children: ReactNode
   const shared = useShallowSharedAppStore((s) =>
     saveTab && isShared ? s.sharedItems?.[tabId]?.data : undefined,
   );
-  const slot = monitorSlot(isShared ? shared : local, currentTab);
+  const dashboard = isShared ? shared : local;
+  const slot = monitorSlot(dashboard, currentTab);
   if (slot === undefined) return null;
   if (!slot) return <RepairMonitor />;
   return (
-    <MeasuredSlot
-      key={JSON.stringify([tabId, currentTab, slot.active.widget_id])}
-      slot={slot}
-    >
-      {children}
-    </MeasuredSlot>
+    <FocusContext.Provider value={dashboard ?? null}>
+      <MeasuredSlot
+        key={JSON.stringify([tabId, currentTab, slot.active.widget_id])}
+        slot={slot}
+      >
+        {children}
+      </MeasuredSlot>
+    </FocusContext.Provider>
   );
 }

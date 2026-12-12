@@ -99,7 +99,11 @@ export function Watchlist({
               <tr className="monitor-row" aria-current={row.id === selected}>
                 <th scope="row" title={row.id}>
                   {onSelect ? (
-                    <button type="button" onClick={() => onSelect(row.id)}>
+                    <button
+                      type="button"
+                      data-row={row.id}
+                      onClick={() => onSelect(row.id)}
+                    >
                       {instrumentLabel(row.id)}
                     </button>
                   ) : (
