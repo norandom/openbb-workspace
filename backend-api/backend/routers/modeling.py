@@ -8,7 +8,7 @@ from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
-from anyio import fail_after
+from anyio import create_task_group, fail_after
 from anyio.lowlevel import checkpoint
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
@@ -16,6 +16,7 @@ from starlette.requests import ClientDisconnect
 
 from api.auth_helpers import CustomRow, GetCurrentUser
 from api.modeling_identity import issue_assertion
+from utilities import config
 
 _PREFIX = "/modeling/v1"
 _ORIGIN = "http://modeling:6901"
@@ -187,6 +188,7 @@ async def _forward(
     transport: httpx.AsyncBaseTransport | None,
     path: str,
     *,
+    body: bytes | None = None,
     segments: tuple[str, ...] = (),
     query: tuple[str, ...] = (),
 ) -> Response:
@@ -195,7 +197,8 @@ async def _forward(
         if len(request.scope["query_string"]) > _MAX_QUERY_BYTES:
             raise BridgeError(422, "invalid_request")
         params = {name: request.query_params[name] for name in query if name in request.query_params}
-        body = await _read_body(request) if request.method == "POST" else None
+        if request.method == "POST" and body is None:
+            body = await _read_body(request)
         headers = {
             "Authorization": f"Bearer {issue_assertion(user.uuid)}",
             "Accept": "application/json",
@@ -286,3 +289,51 @@ async def get_model_output(
         segments=(run_id, output_id),
         query=("expected_run_id",),
     )
+
+
+async def _monitor(request: Request, user: CustomRow, transport: httpx.AsyncBaseTransport | None, path: str) -> Response:
+    origins = request.headers.getlist("origin")
+    if origins and origins != [config.settings.PROURL.rstrip("/")]:
+        return _failure(403, "invalid_request")
+    if request.scope["query_string"]:
+        return _failure(422, "invalid_request")
+    try:
+        body = await _read_body(request)
+        if request.method == "GET" and body:
+            raise BridgeError(422, "invalid_request")
+    except BridgeError as exc:
+        return _failure(exc.status, exc.code)
+    except TimeoutError:
+        return _failure(503, "timeout")
+    except ClientDisconnect:
+        return _failure(503, "cancelled")
+
+    # Only watch after consuming the body so the two readers cannot race.
+    async def watch_disconnect():
+        while (await request.receive())["type"] != "http.disconnect":
+            await checkpoint()
+        group.cancel_scope.cancel()
+
+    response = None
+    async with create_task_group() as group:
+        group.start_soon(watch_disconnect)
+        response = await _forward(request, user, transport, path, body=body if request.method == "POST" else None)
+        group.cancel_scope.cancel()
+    return response or _failure(503, "cancelled")
+
+
+def _register_monitor(operation: str, method: str) -> None:
+    path = f"/monitor/v1/{operation}"
+
+    async def route(request: Request, user: CurrentUser, transport: ModelingTransport):
+        response = await _monitor(request, user, transport, path)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+    router.add_api_route(path, route, methods=[method], name=f"monitor_{operation}")
+
+
+_register_monitor("capabilities", "GET")
+_register_monitor("resolve", "POST")
+_register_monitor("evaluate", "POST")
+_register_monitor("export", "POST")

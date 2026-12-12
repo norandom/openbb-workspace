@@ -4,11 +4,13 @@
 from datetime import timedelta
 from uuid import UUID, uuid4
 
+import anyio
 import httpx
 import jwt
 import pytest
 
 from api import auth_helpers, models
+from routers import modeling
 from tests_sqlite.test_modeling_bridge_support import (
     KEY,
     KEY_ID,
@@ -227,3 +229,111 @@ async def test_unconfigured_signing_never_forwards(accounts, monkeypatch):
         response = await client.get(PREFIX + "/models", headers=bearer(token))
     assert response.status_code == 503
     assert response.json()["code"] == "modeling_unavailable"
+
+
+MONITOR = PREFIX + "/monitor/v1"
+OPERATIONS = [("GET", "capabilities"), ("POST", "resolve"), ("POST", "evaluate"), ("POST", "export")]
+
+
+@pytest.mark.parametrize(("method", "operation"), OPERATIONS)
+async def test_monitor_requires_current_session_and_signs_fixed_path(accounts, method, operation):
+    sessions, (owner, other) = accounts
+    token = await issue_session(sessions, owner)
+    path = f"{MONITOR}/{operation}"
+    body = b'{"generation":19}' if method == "POST" else b""
+    received = []
+
+    async def upstream(request):
+        received.append(request)
+        inspect_assertion(request, owner)
+        assert request.method == method
+        assert str(request.url) == UPSTREAM_ORIGIN + path
+        assert await request.aread() == body
+        assert "x-user-id" not in request.headers
+        assert "origin" not in request.headers
+        return httpx.Response(200, json={"generation": 19}, headers={"Set-Cookie": "private"})
+
+    headers = {**bearer(token), "Origin": "http://localhost.invalid", "X-User-Id": str(other)}
+    async with client_for(upstream) as client:
+        assert (await client.request(method, path)).status_code == 401
+        result = await client.request(method, path, headers=headers, content=body)
+        assert result.status_code == 200 and result.json() == {"generation": 19}
+        assert result.headers["cache-control"] == "private, no-store"
+        assert "set-cookie" not in result.headers
+        await revoke_session(sessions, token)
+        assert (await client.request(method, path, headers=headers)).status_code == 401
+    assert len(received) == 1
+
+
+async def test_monitor_rejects_alternate_origin_unknown_routes_queries_and_large_bodies(accounts):
+    sessions, (owner, _) = accounts
+    headers = bearer(await issue_session(sessions, owner))
+
+    async def unexpected(_request):
+        pytest.fail("Invalid monitor request reached modeling")
+
+    async with client_for(unexpected) as client:
+        client.headers.update(headers)
+        assert (await client.get(MONITOR + "/resolve")).status_code == 405
+        assert (await client.post(MONITOR + "/capabilities")).status_code == 405
+        assert (await client.post(MONITOR + "/other")).status_code == 404
+        path = MONITOR + "/evaluate"
+        assert (await client.post(path, headers={"Origin": "https://elsewhere.invalid"})).status_code == 403
+        assert (await client.post(path + "?owner=other")).status_code == 422
+        assert (await client.request("GET", MONITOR + "/capabilities", content=b"{}")).status_code == 422
+        assert (await client.post(path, content=b"x" * (2 * 1024 * 1024 + 1))).status_code == 413
+
+
+@pytest.mark.parametrize("case", ["timeout", "oversize", "redirect", "unsafe", "unauthorized"])
+async def test_monitor_failure_envelopes(accounts, case):
+    sessions, (owner, _) = accounts
+    headers = bearer(await issue_session(sessions, owner))
+    denial = {"code": "unauthorized", "correlation_id": uuid4().hex, "retryable": False}
+
+    async def upstream(_request):
+        if case == "timeout":
+            raise httpx.ReadTimeout("private")
+        if case == "oversize":
+            return httpx.Response(200, json={"private": "x" * (16 * 1024 * 1024)})
+        if case == "redirect":
+            return httpx.Response(307, headers={"Location": "https://private.invalid"})
+        return httpx.Response(401, json=denial if case == "unauthorized" else {**denial, "detail": "private"})
+
+    async with client_for(upstream) as client:
+        result = await client.post(MONITOR + "/export", headers=headers, json={})
+    assert result.headers["cache-control"] == "private, no-store"
+    assert "private" not in result.text
+    if case == "unauthorized":
+        assert result.status_code == 401 and result.json() == denial
+    else:
+        assert result.status_code == 503
+        assert result.json()["code"] == ("timeout" if case == "timeout" else "modeling_unavailable")
+
+
+async def test_monitor_disconnect_cancels_pending_read(accounts, monkeypatch):
+    sessions, (owner, _) = accounts
+    headers = bearer(await issue_session(sessions, owner))
+    started = anyio.Event()
+    cancelled = anyio.Event()
+    original = modeling.Request.receive
+
+    async def upstream(_request):
+        started.set()
+        try:
+            await anyio.sleep_forever()
+        finally:
+            cancelled.set()
+
+    def receive(request):
+        async def disconnect():
+            await started.wait()
+            return {"type": "http.disconnect"}
+
+        return disconnect if request._stream_consumed else original.__get__(request)
+
+    monkeypatch.setattr(modeling.Request, "receive", property(receive))
+    with anyio.fail_after(3):
+        async with client_for(upstream) as client:
+            response = await client.post(MONITOR + "/evaluate", headers=headers, json={})
+    assert response.status_code == 503 and response.json()["code"] == "cancelled"
+    assert cancelled.is_set()
