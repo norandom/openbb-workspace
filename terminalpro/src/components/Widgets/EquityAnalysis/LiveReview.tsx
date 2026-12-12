@@ -1,11 +1,16 @@
 import { useEffect, useId, useState } from "react";
 import Chart from "./Chart";
-import { cashCheck, validateLive, type Live, type LiveLine } from "./live";
+import { cashCheck, type Live, type LiveLine, validateLive } from "./live";
 import { amount, ScalePicker } from "./Values";
 
-type Props = { base: string; symbol: string; method: string };
+type Props = {
+  base: string;
+  symbol: string;
+  method: string;
+  expectedExchange?: string;
+};
 
-export function LiveReview({ base, symbol, method }: Props) {
+export function LiveReview({ base, symbol, method, expectedExchange }: Props) {
   const [data, setData] = useState<{ view: Live; revision: string }>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -42,11 +47,17 @@ export function LiveReview({ base, symbol, method }: Props) {
     );
   if (!data || data.view.symbol !== symbol)
     return <p role="status">Loading {symbol} annual statements…</p>;
+  if (expectedExchange !== undefined && data.view.exchange !== expectedExchange)
+    return (
+      <p role="alert">
+        The annual response did not confirm the requested exchange. Statements withheld.
+      </p>
+    );
   return (
     <AnnualStatements
       view={data.view}
       base={base}
-      method={method + "?revision=" + data.revision}
+      method={`${method}?revision=${data.revision}`}
     />
   );
 }
@@ -57,8 +68,8 @@ function StatementPlot({ line, billions }: { line: LiveLine; billions: boolean }
   if (currencies.size !== 1 || !reported[0]?.currency)
     return (
       <p>
-        Comparable reporting currency unavailable. Review the individual
-        observations below.
+        Comparable reporting currency unavailable. Review the individual observations
+        below.
       </p>
     );
   const unit = reported[0].currency + (billions ? " billion" : " million");
@@ -91,7 +102,7 @@ function rawAmount(value: string) {
   const [whole, fraction] = value.split(".");
   const formatted = BigInt(whole).toLocaleString("en-US");
   const sign = whole === "-0" ? "−" : "";
-  return sign + formatted + (fraction ? "." + fraction : "");
+  return sign + formatted + (fraction ? `.${fraction}` : "");
 }
 
 function AnnualStatements({
@@ -129,20 +140,14 @@ function AnnualStatements({
           </a>
           <span className="stamp">
             Requested{" "}
-            {new Date(view.observedAt)
-              .toISOString()
-              .slice(0, 19)
-              .replace("T", " ")}{" "}
-            UTC
+            {new Date(view.observedAt).toISOString().slice(0, 19).replace("T", " ")} UTC
           </span>
         </header>
         <div className="headline">
           <h1>Annual Review</h1>
           <ScalePicker billions={billions} change={change} />
           <span>FMP · {view.periodEnds.length} period ends</span>
-          <span className="status">
-            Provider statements · No report comparison
-          </span>
+          <span className="status">Provider statements · No report comparison</span>
         </div>
         <section className="pair">
           <article>
@@ -166,10 +171,14 @@ function AnnualStatements({
               </small>
             </h2>
             <div className="explain">
-              <div className="equation" aria-live="polite" data-exact={point.exact ?? ""}>
+              <div
+                className="equation"
+                aria-live="polite"
+                data-exact={point.exact ?? ""}
+              >
                 {point.exact === null
                   ? "Unavailable"
-                  : rawAmount(point.exact) + " " + (point.currency ?? "unit unknown")}
+                  : `${rawAmount(point.exact)} ${point.currency ?? "unit unknown"}`}
               </div>
               <p>{selected.note}</p>
               <code>FMP / {point.field}</code>
@@ -188,10 +197,13 @@ function AnnualStatements({
         <section>
           <h2>
             <b>03</b>Statement observations{" "}
-            <small>{billions ? "Billions" : "Millions"} · reporting currency per cell</small>
+            <small>
+              {billions ? "Billions" : "Millions"} · reporting currency per cell
+            </small>
           </h2>
           <div
             className="scroll"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the annual observations table.
             tabIndex={0}
             role="region"
             aria-label="Annual statement observations"
@@ -225,7 +237,8 @@ function AnnualStatements({
                           ? "—"
                           : displayScaled(p.provider, billions) +
                             " " +
-                            (p.currency ?? "unit unknown") + (billions ? " bn" : " m")}
+                            (p.currency ?? "unit unknown") +
+                            (billions ? " bn" : " m")}
                       </td>
                     ))}
                   </tr>
@@ -248,8 +261,8 @@ function Checks({ view }: { view: Live }) {
         <small>Original units · reported less reconstructed</small>
       </h2>
       <p>
-        Reconstruct FMP free cash flow by adding signed capital expenditure to
-        operating cash flow.
+        Reconstruct FMP free cash flow by adding signed capital expenditure to operating
+        cash flow.
       </p>
       {view.periodEnds.map((end, i) => {
         const result = cashCheck(view, i);
@@ -277,8 +290,7 @@ function Checks({ view }: { view: Live }) {
               {
                 view.lines
                   .flatMap((l) => l.points)
-                  .find((p) => p.periodEnd === run.periodEnd && p.currency)
-                  ?.currency
+                  .find((p) => p.periodEnd === run.periodEnd && p.currency)?.currency
               }
             </p>
           )}

@@ -1,5 +1,3 @@
-import { MONITOR_WIDGET } from "~/lib/monitor/state";
-import { Surface } from "./Widgets/Monitor/Surface";
 import posthog from "posthog-js";
 import { Suspense, useMemo } from "react";
 import { ErrorBoundary } from "react-error-boundary";
@@ -8,9 +6,10 @@ import { Button } from "~/components/ds/atoms/Button";
 import { useWidgetParamsPositions } from "~/components/General/Table/NavBar/QueryParams";
 import { FILE_EXTENSIONS } from "~/lib/constants";
 import { useTabContext } from "~/lib/contexts/TabContext";
+import { FCF_WIDGET, SAVED_WIDGET } from "~/lib/modeling/contract";
+import { MONITOR_WIDGET } from "~/lib/monitor/state";
 import { useAppStore } from "~/lib/state/app";
 import { getCleanWidgetId } from "~/lib/utils";
-import { FCF_WIDGET, SAVED_WIDGET } from "~/lib/modeling/contract";
 import WIDGETS from "~/lib/widgets.json";
 import EmptyDashboardCTA from "./General/EmptyDashboardCTA";
 import SearchResultsNotFound from "./General/SearchResultsNotFound";
@@ -18,8 +17,10 @@ import { Table } from "./General/Table/hooks/useTableContext";
 import RenderIfVisible from "./RenderIfVisible";
 import { useWidgetContext, WidgetProvider } from "./Widget.context";
 import Widgets, { getWidgetComponent, isAgGridWidget, type WidgetId } from "./Widgets";
-import ModelingWidget from "./Widgets/ModelingWidget";
 import AnnualReview from "./Widgets/EquityAnalysis/AnnualReview";
+import ModelingWidget from "./Widgets/ModelingWidget";
+import { IssuerBoundary, IssuerDefaults } from "./Widgets/Monitor/IssuerBoundary";
+import { Surface } from "./Widgets/Monitor/Surface";
 
 const WidgetFallback = () => {
   const { renderRow0Params, renderBelowNavbarRows } = useWidgetParamsPositions(false);
@@ -135,13 +136,29 @@ export function WidgetComponent() {
   }
 
   if (widget.widgetId === MONITOR_WIDGET && widget.type === MONITOR_WIDGET) {
-    return <Surface instanceId={widget.id} />;
+    return (
+      <IssuerBoundary>
+        <Surface instanceId={widget.id} />
+      </IssuerBoundary>
+    );
   }
 
   const endpointUrl = widget?.endpoint?.url;
   const cleanWidgetId = getCleanWidgetId(widget.widgetId, widget.connectionType);
 
-  if (cleanWidgetId === "sap_annual_review" || cleanWidgetId === "issuer_annual_review") return <AnnualReview />;
+  if (cleanWidgetId === "sap_annual_review" || cleanWidgetId === "issuer_annual_review")
+    return (
+      <IssuerDefaults>
+        <AnnualReview />
+      </IssuerDefaults>
+    );
+
+  if (cleanWidgetId === "company_research" || widget.type === "company_research")
+    return (
+      <IssuerDefaults>
+        <Widgets.PeerResearch />
+      </IssuerDefaults>
+    );
 
   if (cleanWidgetId === FCF_WIDGET || cleanWidgetId === SAVED_WIDGET) {
     return <ModelingWidget evaluator={cleanWidgetId === FCF_WIDGET} />;

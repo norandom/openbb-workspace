@@ -126,6 +126,18 @@ function Observation({ evidence }: { evidence: FinancialEvidence }) {
   );
 }
 
+type Props = PeerObservationsProps & { handoff?: boolean };
+
+function matchesListing(evidence: FinancialEvidence, symbol: string) {
+  const { metadata, originalRows } = evidence;
+  return (
+    metadata.status === "known" &&
+    metadata.value.provider === "fmp" &&
+    metadata.value.effective_query.symbol === symbol &&
+    originalRows.every((row) => row.symbol === symbol)
+  );
+}
+
 function Dataset({
   job,
   props,
@@ -134,7 +146,7 @@ function Dataset({
   settle,
 }: {
   job: PeerJob;
-  props: PeerObservationsProps;
+  props: Props;
   active: boolean;
   refresh: number;
   settle: (id: string) => void;
@@ -157,12 +169,18 @@ function Dataset({
             : "Other peers remain available."}
         </p>
       )}
-      {lifecycle.evidence && <Observation evidence={lifecycle.evidence} />}
+      {lifecycle.evidence &&
+        (props.handoff &&
+        !matchesListing(lifecycle.evidence, job.peer.identity.symbol) ? (
+          <p role="alert">Listing identity mismatch. Observations withheld.</p>
+        ) : (
+          <Observation evidence={lifecycle.evidence} />
+        ))}
     </section>
   );
 }
 
-function ObservationRun(props: PeerObservationsProps) {
+function ObservationRun(props: Props) {
   const run = usePeerObservations(props);
   return (
     <div className="space-y-3">
@@ -221,7 +239,7 @@ function ObservationRun(props: PeerObservationsProps) {
   );
 }
 
-export function PeerObservations(props: PeerObservationsProps) {
+export function PeerObservations(props: Props) {
   const signature = peerContext(props);
   const context = useRef({ signature, generation: 0 });
   if (context.current.signature !== signature)
