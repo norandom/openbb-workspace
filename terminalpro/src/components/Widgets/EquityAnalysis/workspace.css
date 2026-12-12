@@ -1,0 +1,37 @@
+/* QOpenBB's shared frame keeps chart controls and provider-selected series colors intact. */
+#workarea .group\/widget {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #bbc8d3;
+  font-variant-numeric: tabular-nums;
+}
+#workarea .group\/widget > .transition-all {
+  background: #e6edf4;
+  border-bottom: 1px solid #bdcbd7;
+}
+.dark #workarea .group\/widget {
+  background-color: #0e151d;
+  box-shadow: inset 0 0 0 1px #2a3846;
+}
+.dark #workarea .group\/widget > .transition-all {
+  background-color: #1b2836;
+  border-color: #2a3846;
+  box-shadow: inset 3px 0 #ffb648;
+}
+.dark #workarea .ag-theme-alpine-dark {
+  --ag-background-color: #0e151d;
+  --ag-odd-row-background-color: #101923;
+  --ag-header-background-color: #1b2836;
+  --ag-header-foreground-color: #c9d6e2;
+  --ag-row-hover-color: #1d3142;
+  --ag-selected-row-background-color: #392b17;
+  --ag-border-color: #2a3846;
+}
+#workarea .ag-cell { font-variant-numeric: tabular-nums; }
+.sap-review header select {
+  font: bold 16px var(--mono);
+  color: var(--warm);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 2px 6px;
+  cursor: pointer;
+}

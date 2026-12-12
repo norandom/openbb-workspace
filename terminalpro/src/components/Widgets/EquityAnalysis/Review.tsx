@@ -1,12 +1,13 @@
 import { Fragment, useId, useState } from "react";
 import Chart from "./Chart";
 import { Ledgers, Verification } from "./Verification";
-import type { Snapshot, Line } from "./snapshot";
+import type { Annual, DisplayLine, Snapshot } from "./snapshot";
 import "./review.css";
+import "./workspace.css";
 
 import { amount, Citation } from "./Values";
 
-function Inspector({ line }: { line: Line }) {
+function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
   const last = line.points.findLastIndex((p) => p.delta !== 0);
   const [index, setIndex] = useState(last < 0 ? 2 : last);
   const p = line.points[index];
@@ -17,10 +18,10 @@ function Inspector({ line }: { line: Line }) {
           <b>01</b>
           {line.label}
           <small className="legend">
-            <i /> FMP <i /> SAP report
+            <i /> FMP <i /> Issuer report
           </small>
         </h2>
-        <Chart points={line.points} />
+        <Chart points={line.points} unit={unit} />
       </article>
       <aside>
         <h2>
@@ -37,20 +38,44 @@ function Inspector({ line }: { line: Line }) {
                 </option>
               ))}
             </select>{" "}
-            · EUR m
+            · {unit}
           </small>
         </h2>
         <div className="explain">
           <div className="equation" aria-live="polite">
-            {amount(p.provider)} − ({amount(p.report)}) ={" "}
-            <strong>{amount(p.delta, true)}</strong>
+            {p.delta === null ? (
+              <strong>
+                {p.provider === null ? "FMP value missing" : "Report value missing"}
+              </strong>
+            ) : (
+              <>
+                {amount(p.provider)} − ({amount(p.report)}) ={" "}
+                <strong>{amount(p.delta, true)}</strong>
+              </>
+            )}
           </div>
           <p>{line.note}</p>
           <code>FMP / {p.field}</code>
           <div className="refs">
-            {line.points.map((point) => (
-              <Citation key={point.year} {...point} />
-            ))}
+            {line.points.map((point) =>
+              "url" in point ? (
+                point.url ? (
+                  <a
+                    key={point.year}
+                    href={point.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    FY{point.year}
+                    {point.page ? " p." + point.page : " report"} ↗
+                  </a>
+                ) : (
+                  <span key={point.year}>FY{point.year} unavailable</span>
+                )
+              ) : (
+                <Citation key={point.year} {...point} />
+              ),
+            )}
           </div>
         </div>
       </aside>
@@ -58,8 +83,13 @@ function Inspector({ line }: { line: Line }) {
   );
 }
 
-type Selection = { lines: Line[]; selected: Line; select: (id: string) => void };
-function Matrix({ lines, selected, select }: Selection) {
+type Selection = {
+  lines: DisplayLine[];
+  unit: string;
+  selected: DisplayLine;
+  select: (id: string) => void;
+};
+function Matrix({ lines, selected, select, unit }: Selection) {
   const group = useId();
   return (
     <section>
@@ -94,7 +124,7 @@ function Matrix({ lines, selected, select }: Selection) {
         <table className="matrix">
           <thead>
             <tr>
-              <th>EUR million</th>
+              <th>{unit.slice(0, 3)} million</th>
               {selected.points.map((p) => (
                 <th key={p.year} colSpan={3} scope="colgroup">
                   FY{p.year}
@@ -153,41 +183,97 @@ function date(value: string) {
   });
 }
 
-export function Review({ data }: { data: Snapshot }) {
+type Props = {
+  data: Snapshot | Annual;
+  onSwitch?: (symbol: string) => void;
+  method?: string;
+};
+
+function ReviewHeader({ data, onSwitch, method }: Props) {
+  const view = "symbol" in data ? data : null;
+  const points = data.lines.flatMap((line) => line.points.map((point) => point.delta));
+  const years = data.lines[0].points.map((point) => point.year);
+  return (
+    <>
+      <header>
+        <span className="brand">
+          <em />
+          QOPENBB
+        </span>
+        {view && onSwitch ? (
+          <select
+            aria-label="Issuer"
+            value={view.symbol}
+            onChange={(event) => onSwitch(event.target.value)}
+          >
+            <option value="SAP.DE">SAP.DE</option>
+            <option value="META">META</option>
+            <option value="MSFT">MSFT</option>
+          </select>
+        ) : (
+          <strong>{view?.symbol ?? "SAP.DE"}</strong>
+        )}
+        {view?.name ?? "SAP SE"}
+        <small>
+          {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"} &nbsp;
+          / &nbsp; {data.unit}
+        </small>
+        {method && (
+          <a href={method} target="_blank" rel="noopener noreferrer">
+            Calculation guide ↗
+          </a>
+        )}
+        <span className="stamp">
+          {data.close
+            ? "Retrospective close · " + date(data.close)
+            : "Close unavailable"}
+        </span>
+      </header>
+      <div className="headline">
+        <h1>Annual cash flow</h1>
+        <span>
+          FY{years[0]} to FY{years[2]}
+          {view && " · year end " + date(view.periodEnds[2]).slice(0, 6)}
+        </span>
+        <span className="status">
+          {data.runs.length === 4 ? "FCF & yield withheld" : "FCF withheld"}
+        </span>
+        <span>
+          {points.filter((delta) => delta !== null && delta !== 0).length} differences /{" "}
+          {points.filter((d) => d !== null).length} checks
+          {points.includes(null) &&
+            " · " + points.filter((d) => d === null).length + " missing"}
+        </span>
+      </div>
+    </>
+  );
+}
+
+export function Review(props: Props) {
+  const { data } = props;
   const [id, select] = useState(data.lines[0].id);
   const selected = data.lines.find((line) => line.id === id) ?? data.lines[0];
-  const points = data.lines.flatMap((line) => line.points);
   return (
     <div className="sap-review">
       <main>
-        <header>
-          <span className="brand">
-            <em />
-            QOPENBB
-          </span>
-          <strong>SAP.DE</strong> SAP SE
-          <small>XETRA &nbsp; / &nbsp; IFRS &nbsp; / &nbsp; EUR m</small>
-          <span className="stamp">
-            {data.close
-              ? "Retrospective close · " + date(data.close)
-              : "Close unavailable"}
-          </span>
-        </header>
-        <div className="headline">
-          <h1>Annual cash flow</h1>
-          <span>FY2023 to FY2025</span>
-          <span className="status">FCF &amp; yield withheld</span>
-          <span>
-            {points.filter((p) => p.delta).length} differences / {points.length} checks
-          </span>
-        </div>
-        <Inspector key={selected.id} line={selected} />
-        <Matrix lines={data.lines} selected={selected} select={select} />
+        <ReviewHeader {...props} />
+        <Inspector key={selected.id} line={selected} unit={data.unit} />
+        <Matrix
+          lines={data.lines}
+          unit={data.unit}
+          selected={selected}
+          select={select}
+        />
         <div className="foot">
-          Δ = FMP less SAP report · Signed amounts in EUR millions · Open and close
-          refer to fiscal year balances
+          Δ = FMP less issuer report · Signed amounts in {data.unit.slice(0, 3)}{" "}
+          millions ·
+          {"checks" in data
+            ? " Open and close refer to fiscal year balances"
+            : data.symbol === "META"
+              ? " Unaudited full-year releases · Matching totals do not establish the required splits"
+              : " Annual reports · Matching totals do not establish the required splits"}
         </div>
-        <Ledgers checks={data.checks} />
+        {"checks" in data && <Ledgers checks={data.checks} />}
         <Verification
           data={data}
           frozen={

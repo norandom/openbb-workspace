@@ -135,7 +135,7 @@ export function WidgetComponent() {
   const endpointUrl = widget?.endpoint?.url;
   const cleanWidgetId = getCleanWidgetId(widget.widgetId, widget.connectionType);
 
-  if (cleanWidgetId === "sap_annual_review") return <AnnualReview />;
+  if (cleanWidgetId === "sap_annual_review" || cleanWidgetId === "issuer_annual_review") return <AnnualReview />;
 
   if (cleanWidgetId === FCF_WIDGET || cleanWidgetId === SAVED_WIDGET) {
     return <ModelingWidget evaluator={cleanWidgetId === FCF_WIDGET} />;

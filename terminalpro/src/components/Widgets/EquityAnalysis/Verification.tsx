@@ -1,4 +1,4 @@
-import type { Snapshot } from "./snapshot";
+import type { Snapshot, USReview } from "./snapshot";
 import { amount, Citation } from "./Values";
 
 const panels = [
@@ -123,21 +123,37 @@ function Reasons({ text }: { text: string }) {
   );
 }
 
-export function Verification({ data, frozen }: { data: Snapshot; frozen: string }) {
+export function Verification({
+  data,
+  frozen,
+}: {
+  data: Snapshot | USReview;
+  frozen: string;
+}) {
   return (
     <section className="record">
       <h2>
-        <b>07</b>Withholding reasons <small>Frozen {frozen}</small>
+        <b>{"checks" in data ? "07" : "04"}</b>Withholding reasons{" "}
+        <small>Frozen {frozen}</small>
       </h2>
       {data.runs.map((r, i) => (
         <details key={r.inputs}>
           <summary>
             FY{r.year} {i === 3 ? "equity yield" : "FCF"} · withheld
           </summary>
-          {i < 3 ? (
-            <Steps row={data.checks[i]} />
+          {"checks" in data ? (
+            i < 3 ? (
+              <Steps row={data.checks[i]} />
+            ) : (
+              <p>The numerator depends on the withheld FY2025 FCF above.</p>
+            )
           ) : (
-            <p>The numerator depends on the withheld FY2025 FCF above.</p>
+            <p>
+              {data.periodEnds[i]} · US GAAP ·{" "}
+              {data.symbol === "MSFT"
+                ? "Microsoft web statements are independent comparisons. They do not supply paginated model anchors."
+                : "Meta’s unaudited full-year releases support comparisons only. They are excluded from annual report anchors."}
+            </p>
           )}
           <details>
             <summary>Missing inputs and method decision</summary>
@@ -153,8 +169,9 @@ export function Verification({ data, frozen }: { data: Snapshot; frozen: string 
               </code>
               <p>{rule.expected}</p>
               <p>
-                Model residuals use the report less the house amount in EUR. The table
-                shows the opposite sign in EUR millions.
+                Model residuals use the report less the house amount in{" "}
+                {data.unit.slice(0, 3)}. The table shows the opposite sign in{" "}
+                {data.unit.slice(0, 3)} millions.
               </p>
               <Reasons text={rule.observed} />
             </details>

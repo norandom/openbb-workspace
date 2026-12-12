@@ -153,16 +153,145 @@ export function validate(data: unknown) {
 }
 
 export async function decode(data: unknown, url: string) {
+  return validate(await unpack(data, url, "annual-"));
+}
+
+const periods = z.object({
+  years: z.array(integer).length(3),
+  periodEnds: z.array(z.iso.date()).length(3),
+});
+const value = z.number().nullable();
+const usPoint = point.extend({
+  provider: value,
+  report: value,
+  delta: value,
+  page: page.nullable(),
+  url: z.string().url().nullable(),
+});
+const usLine = line.extend({ points: z.array(usPoint).length(3) });
+const us = periods.extend({
+  version: z.literal(1),
+  symbol: z.enum(["MSFT", "META"]),
+  issuer: text,
+  name: text,
+  standard: z.literal("US GAAP"),
+  exchange: z.literal("NASDAQ"),
+  unit: z.literal("USD m"),
+  digest,
+  close: z.iso.date().nullable(),
+  frozen: z.iso.datetime({ offset: true }),
+  lines: z.array(usLine).length(7),
+  runs: z
+    .array(run.extend({ output: z.literal("fcf"), rules: z.array(rule).length(1) }))
+    .length(3),
+});
+export type USReview = z.infer<typeof us>;
+export type DisplayLine = Line | z.infer<typeof usLine>;
+export type DisplayPoint = DisplayLine["points"][number];
+const sap = schema.extend({
+  ...periods.shape,
+  symbol: z.literal("SAP.DE"),
+  name: z.literal("SAP SE"),
+  standard: z.literal("IFRS"),
+  exchange: z.literal("XETRA"),
+});
+export type Annual = USReview | z.infer<typeof sap>;
+const release = z.object({
+  version: z.literal(2),
+  cutoff: z.iso.date(),
+  guide: digest,
+  renderedGuide: digest,
+  methods: z.tuple([
+    z.literal("issuer_annual_fcf@1"),
+    z.literal("issuer_equity_fcf_yield@1"),
+    z.literal("issuer_fcf_valuation@1"),
+  ]),
+  reviews: z.tuple([sap, us, us]),
+});
+export type Release = z.infer<typeof release>;
+
+function validateUS(view: USReview) {
+  const ms = view.symbol === "MSFT";
+  check(view.issuer === (ms ? "listing:msft" : "listing:meta"));
+  const host = ms ? "www.microsoft.com" : "s21.q4cdn.com";
+  check(view.name === (ms ? "Microsoft" : "Meta Platforms"));
+  const expected = [
+    "noncash_deferred_tax",
+    "noncash_stock_compensation",
+    "net_income",
+    "reported_operating_cash_flow",
+    "ppe_purchases",
+    "acquisitions",
+    "da",
+  ];
+  check(expected.every((id) => view.lines.some((row) => row.id === id)));
+  for (const row of view.lines) {
+    row.points.forEach((p, i) => {
+      check(p.year === view.years[i]);
+      if (p.provider === null || p.report === null) check(p.delta === null);
+      else {
+        const residual = p.provider - p.report;
+        const tolerance =
+          Number.EPSILON * Math.max(1, Math.abs(p.provider), Math.abs(p.report));
+        check(p.delta !== null && Math.abs(residual - p.delta) <= tolerance);
+      }
+      check((p.report === null) === (p.url === null));
+      if (p.report === null) check(p.page === null);
+      if (p.url) {
+        const url = new URL(p.url);
+        check(
+          url.protocol === "https:" &&
+            url.hostname === host &&
+            !url.username &&
+            !url.password &&
+            !url.port,
+        );
+        check(
+          ms
+            ? url.pathname.includes("/ar" + String(p.year).slice(-2) + "/")
+            : url.pathname.includes("/" + p.year + "/") &&
+                p.page !== null &&
+                url.hash === "#page=" + p.page,
+        );
+      }
+    });
+  }
+}
+
+export function validateRelease(data: unknown) {
+  const parsed = release.parse(data);
+  check(parsed.reviews[1].symbol === "META" && parsed.reviews[2].symbol === "MSFT");
+  for (const view of parsed.reviews) {
+    const end = view.symbol === "MSFT" ? "06-30" : "12-31";
+    check(view.years[2] === (view.symbol === "MSFT" ? 2026 : 2025));
+    check(view.close === null || view.close === parsed.cutoff);
+    check(new Set(view.runs.map((r) => r.inputs)).size === view.runs.length);
+    view.years.forEach((year, i) => {
+      check(
+        view.periodEnds[i] === year + "-" + end && view.periodEnds[i] <= parsed.cutoff,
+      );
+      check(year === view.years[0] + i && year === view.runs[i].year);
+    });
+    if (view.symbol === "SAP.DE") validate(view);
+    else validateUS(view);
+  }
+  return parsed;
+}
+
+export async function decodeRelease(data: unknown, url: string) {
+  return validateRelease(await unpack(data, url, "review-"));
+}
+
+export async function sha(raw: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+  return Array.from(new Uint8Array(bytes), (x) => x.toString(16).padStart(2, "0")).join(
+    "",
+  );
+}
+
+async function unpack(data: unknown, url: string, prefix: string) {
   const { payload, sha256 } = z.object({ payload: text, sha256: digest }).parse(data);
-  check(url.split(/[?#]/)[0].endsWith("annual-" + sha256 + ".json"));
-  const bytes = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(payload),
-  );
-  check(
-    Array.from(new Uint8Array(bytes), (x) => x.toString(16).padStart(2, "0")).join(
-      "",
-    ) === sha256,
-  );
-  return validate(JSON.parse(payload));
+  check(url.split(/[?#]/)[0].split("/").pop() === prefix + sha256 + ".json");
+  check((await sha(payload)) === sha256);
+  return JSON.parse(payload);
 }

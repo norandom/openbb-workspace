@@ -1,5 +1,6 @@
-const format = new Intl.NumberFormat("en-US");
-export function amount(n: number, signed = false) {
+const format = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
+export function amount(n: number | null, signed = false) {
+  if (n === null) return "—";
   return (signed && n > 0 ? "+" : "") + format.format(n).replace("-", "−");
 }
 
