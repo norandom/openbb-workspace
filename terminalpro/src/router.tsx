@@ -43,7 +43,7 @@ const ForgotPasswordConfirmationPage = lazy(
   () => import("./routes/forgotPasswordConfirmation"),
 );
 const HomePage = lazy(() => import("./routes/home"));
-const LoginPage = lazy(() => import("./routes/login"));
+const LoginPage = lazy(() => import("./routes/LoginEntry"));
 const DataConnectors = lazy(() => import("./routes/newDataConnectors"));
 const NewsPage = lazy(() => import("./routes/news"));
 const RegisterPage = lazy(() => import("./routes/register"));
