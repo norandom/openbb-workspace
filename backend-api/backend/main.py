@@ -1,3 +1,4 @@
+import os
 import platform
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -344,6 +345,11 @@ def start_prometheus(fork_id: int):
         logger.info("Starting prometheus server")
         prometheus_client.start_http_server(6970)
 
+
+if os.getenv("QOPENBB_LOCAL_WORKSPACE") == "1":
+    from routers.development import install
+
+    install(app)
 
 include_routers()
 if config.settings.PROMETHEUS:

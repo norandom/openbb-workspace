@@ -18,6 +18,12 @@ done < "$SECRETS_FILE"
 
 umask 022
 /usr/local/bin/render-frontend-config.sh
+unset QOPENBB_LOCAL_WORKSPACE
+if [[ ${QOPENBB_DEV_MODE:-0} == 1 && ${WORKSPACE_BIND_IP:-} == 127.0.0.1 &&
+      $PUBLIC_URL =~ ^http://(localhost|127\.0\.0\.1)(:[0-9]+)?$ ]]; then
+  export QOPENBB_LOCAL_WORKSPACE=1
+  echo 'window.__QOPENBB_DEV_MODE__ = true;' >> /usr/share/nginx/html/config.js
+fi
 envsubst '${PORT} ${PUBLIC_SCHEME} ${PUBLIC_HOST}' < /etc/nginx/templates/default.conf.template > /etc/nginx/sites-available/default
 ln -sf /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
 rm -f /etc/nginx/sites-enabled/default.dpkg-dist

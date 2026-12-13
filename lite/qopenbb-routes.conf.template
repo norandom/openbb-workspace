@@ -9,6 +9,9 @@ location ^~ /modeling/v1/ {
   proxy_pass http://openbb_backend;
   proxy_pass_request_headers off;
   proxy_set_header Host ${PUBLIC_HOST};
+  proxy_set_header X-Workspace-Peer $local_peer;
+  proxy_set_header X-Workspace-Host $http_host;
+  proxy_set_header X-Workspace-Site $http_sec_fetch_site;
   proxy_set_header Authorization $http_authorization;
   proxy_set_header Origin $http_origin;
   proxy_set_header Content-Type $http_content_type;
@@ -21,6 +24,9 @@ location ^~ /modeling/v1/ {
     proxy_pass http://openbb_backend;
     proxy_pass_request_headers on;
     proxy_set_header Host ${PUBLIC_HOST};
+    proxy_set_header X-Workspace-Peer $local_peer;
+    proxy_set_header X-Workspace-Host $http_host;
+    proxy_set_header X-Workspace-Site $http_sec_fetch_site;
     proxy_set_header Authorization $http_authorization;
     proxy_set_header Cookie "";
     proxy_set_header Forwarded "";

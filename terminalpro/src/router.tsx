@@ -13,7 +13,7 @@ import Icon from "~/components/Icon";
 import { useMcpAuthHandler } from "./components/AI/hooks/mcp/onMcpAuth";
 import AuthWelcome from "./components/LayoutAuth/AuthWelcome";
 import { getEnabledIdentityProviders } from "./lib/onPremFeatureFlags";
-import { useShallowAuthStore } from "./lib/state/auth";
+import { useAuthStore, useShallowAuthStore } from "./lib/state/auth";
 
 // Route-level lazy loading
 const WidgetsBuilder = lazy(
@@ -54,7 +54,13 @@ const TOSPage = lazy(() => import("./routes/tos"));
 const LayoutAdmin = lazy(() => import("./components/LayoutAdmin"));
 const LayoutUnauth = lazy(() => import("./components/LayoutUnauth"));
 const App = lazy(() => import("./components/LayoutAuth"));
-const RootLayout = lazy(() => import("./components/RootLayout"));
+const development = window.__QOPENBB_DEV_MODE__ === true;
+if (!development && useAuthStore.getState().user?.token === "development") {
+  useAuthStore.setState({ user: null, needsOnboarding: false });
+}
+const RootLayout = development
+  ? lazy(() => import("./routes/DevelopmentRoot"))
+  : lazy(() => import("./components/RootLayout"));
 
 const MsalTokenRefresh = lazy(() => import("./components/MsalTokenRefresh"));
 
@@ -153,7 +159,7 @@ export const router = createBrowserRouter([
           },
           {
             path: "login",
-            element: <S children={<LoginPage />} />,
+            element: development ? <Navigate to="/app" replace /> : <S children={<LoginPage />} />,
             id: "login",
           },
           {
