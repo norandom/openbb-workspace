@@ -329,7 +329,20 @@ export function Watchlist({
                 <Delta value={row.previous} />
                 <Delta value={row.window} />
                 <td>
-                  <Trend values={row.trend} />
+                  {onSelect &&
+                  row.trend &&
+                  row.trend.length > 1 &&
+                  row.trend.every(Number.isFinite) ? (
+                    <button
+                      type="button"
+                      aria-label={`Inspect trend for ${instrumentLabel(row.id)}`}
+                      onClick={() => onSelect(row.id)}
+                    >
+                      <Trend values={row.trend} />
+                    </button>
+                  ) : (
+                    <Trend values={row.trend} />
+                  )}
                 </td>
                 <td>{row.date}</td>
               </tr>

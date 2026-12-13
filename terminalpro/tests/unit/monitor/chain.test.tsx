@@ -11,6 +11,21 @@ import {
 } from "~/lib/monitor/contract";
 import { end, example, req, start } from "./example";
 
+const frame = vi.hoisted(() => ({ lengths: [] as number[] }));
+vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", async () => {
+  const { forwardRef } = await import("react");
+  return {
+    EChartsHost: forwardRef(
+      ({ options }: { options: { series: { data: unknown[] }[] } }, _ref) => {
+        frame.lengths = options.series.map((s) => s.data.length);
+        return null;
+      },
+    ),
+  };
+});
+function checkedEdges() {
+  return frame.lengths.reduce((sum, n) => sum + Math.max(0, n - 1), 0);
+}
 async function setup(
   edit?: (s: Snapshot) => void,
   amounts = ["74", "73.60"],
@@ -142,7 +157,7 @@ it.each([
       });
   });
   const region = within(screen.getByRole("region", { name: "Contract chain" }));
-  expect(document.querySelectorAll(".commodity-curve line")).toHaveLength(1);
+  expect(checkedEdges()).toBe(1);
   clickPair();
   for (const name of [/^CLK/, /^CLM/])
     fireEvent.click(region.getByRole("button", { name }));
@@ -188,7 +203,7 @@ it("distinguishes checked pairs sharing a near instrument and settlement date", 
     s.findings.push(f);
   });
   const panel = screen.getByRole("region", { name: "Contract chain" });
-  expect(panel.querySelectorAll("line")).toHaveLength(1);
+  expect(checkedEdges()).toBe(1);
   clickPair();
   for (const name of [/^CLJ/, /^CLM/])
     fireEvent.click(within(panel).getByRole("button", { name }));
@@ -240,4 +255,13 @@ it("keeps an expiry-day close distinct from a final settlement", async () => {
   fireEvent.click(panel.getByRole("button", { name: /^CLK/ }));
   expect(panel.getByText("Spread withheld · field")).toBeVisible();
   expect(input.inspect).toHaveBeenLastCalledWith(input.projection.levels[1]);
+});
+
+it("returns from a checked spread to its near source contract", async () => {
+  await setup();
+  clickPair();
+  const panel = within(screen.getByRole("region", { name: "Contract chain" }));
+  expect(panel.getByRole("button", { name: /Deferred − near/ })).toBeVisible();
+  fireEvent.click(panel.getByRole("button", { name: "Source table" }));
+  expect(panel.getByRole("button", { name: /^CLJ/ })).toHaveFocus();
 });

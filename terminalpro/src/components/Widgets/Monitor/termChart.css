@@ -1,0 +1,27 @@
+.monitor-term-chart {
+  min-width: 0;
+  max-width: 100%;
+}
+.monitor-term-chart .explore-controls,
+.monitor-term-chart .explore-controls details > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.monitor-term-chart .explore-controls :is(button, summary) {
+  padding: 2px 6px;
+  border: 1px solid var(--rule, #677786);
+  cursor: pointer;
+}
+.monitor-term-chart .macro-tenors tbody,
+.monitor-term-chart .macro-tenors button {
+  color: var(--cyan, #006d79);
+}
+.monitor-term-chart .macro-tenors tbody[data-comparison="true"],
+.monitor-term-chart .macro-tenors tbody[data-comparison="true"] button {
+  color: var(--amber, #865000);
+}
+.monitor-term-chart .macro-tenors button[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+}

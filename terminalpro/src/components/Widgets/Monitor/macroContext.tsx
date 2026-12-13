@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { MonitorRequest } from "~/lib/monitor/contract";
 import { amount, instant } from "~/lib/monitor/evidence";
 import { difference, exact } from "./amounts";
+import { MacroCurve } from "./MacroCurve";
 
 type Forecast = {
   time: string;
@@ -172,75 +173,6 @@ function curves(data: VerifiedMacro, window: Window) {
     data.comparisonDay && data.comparisonDay < data.day && points(data.comparisonDay);
   return prior ? [current, prior] : [current];
 }
-function Curve({ lines }: { lines: ReturnType<typeof curves> }) {
-  const grid = lines[0].grid;
-  const values = lines.flatMap((line) =>
-    line.values.filter((v) => v !== null).map(Number),
-  );
-  const min = Math.min(...values);
-  const range = Math.max(...values) - min;
-  const x = (i: number) => (600 * (i + 0.5)) / grid.length;
-  const y = (v: string) => (range ? 74 - (68 * (Number(v) - min)) / range : 40);
-  return (
-    <>
-      <svg
-        width="100%"
-        height="80"
-        viewBox="0 0 600 80"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        {lines.map(({ day, values }, i) => (
-          <g key={day} color={i ? "var(--amber)" : "var(--cyan)"}>
-            {values.map((value, j) => {
-              if (value === null) return null;
-              const prior = values[j - 1];
-              return (
-                <g key={grid[j]}>
-                  {prior != null && (
-                    <line
-                      x1={x(j - 1)}
-                      x2={x(j)}
-                      y1={y(prior)}
-                      y2={y(value)}
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    />
-                  )}
-                  <circle cx={x(j)} cy={y(value)} r="3" fill="currentColor" />
-                </g>
-              );
-            })}
-          </g>
-        ))}
-      </svg>
-      <table className="macro-tenors" aria-label="Nominal yield curve">
-        <thead>
-          <tr>
-            {grid.map((m) => (
-              <th key={m}>{m % 12 ? `${m}M` : `${m / 12}Y`}</th>
-            ))}
-          </tr>
-        </thead>
-        {lines.map(({ day, values }, i) => (
-          <tbody key={day} style={{ color: i ? "var(--amber)" : "var(--cyan)" }}>
-            <tr>
-              <th scope="rowgroup" colSpan={grid.length}>
-                {i ? "Comparison" : "Nominal yields"} · {day}
-              </th>
-            </tr>
-            <tr>
-              {values.map((v, j) => (
-                <td key={grid[j]}>{v === null ? "—" : `${v}%`}</td>
-              ))}
-            </tr>
-          </tbody>
-        ))}
-      </table>
-    </>
-  );
-}
-
 export function MacroContext({ verified, evaluationId, window, children }: Props) {
   const [mode, setMode] = useState("Curve");
   const data =
@@ -269,7 +201,11 @@ export function MacroContext({ verified, evaluationId, window, children }: Props
           </button>
         ))}
       {active === "Curve" ? (
-        <Curve lines={lines} />
+        <MacroCurve
+          key={JSON.stringify([evaluationId, data?.receipt])}
+          lines={lines}
+          receipt={data!.receipt}
+        />
       ) : active === "Releases" ? (
         <Calendar events={events} />
       ) : (
