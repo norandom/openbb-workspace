@@ -77,6 +77,7 @@ function useSelection(
     focus?.snapshot.calendars,
     (d) => set({ display: d, identity }),
     chosen?.identity === identity && !chosen.context ? chosen.display : undefined,
+    true,
   );
   const last = history.inspected;
   const move = focus?.projection.results.find(
@@ -211,6 +212,7 @@ export function useLive(navigation: Navigation) {
     market,
     rows,
     history: history.history,
+    rowExplore: history.rowExplore,
     source: selection.source,
     ...controls,
     ...inspector,

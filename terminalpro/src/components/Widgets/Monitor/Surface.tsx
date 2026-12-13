@@ -35,6 +35,7 @@ type Props = Controls & {
   source?: ReactNode;
   controls?: ReactNode;
   history?: ReactNode;
+  rowExplore?: ReactNode;
   context?: ReactNode;
   verify?: ReactNode;
   verifyLabel?: string;
@@ -95,6 +96,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
       <Panel area="monitor">
         <h2>01 {props.market?.watchlistTitle ?? `${active.role} watchlist`}</h2>
         <Watchlist
+          rowExplore={props.rowExplore}
           rows={rows}
           selected={selected}
           onSelect={

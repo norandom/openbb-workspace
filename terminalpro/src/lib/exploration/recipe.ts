@@ -14,7 +14,7 @@ const range = {
   end: day,
   cutoff: day.or(z.iso.datetime({ offset: true })),
 };
-const source = z
+export const source = z
   .discriminatedUnion("widget", [
     z.strictObject({
       widget: z.literal("economy_fred_series_fred_obb"),

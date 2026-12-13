@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
 import type { MonitorRequest } from "~/lib/monitor/contract";
 import {
@@ -162,6 +162,7 @@ export function useHistory(
   calendars: Calendars = noCalendars,
   onPick?: (display: Point["display"]) => void,
   controlled?: Point["display"],
+  _explore = false,
 ) {
   const points = useMemo(
     () => historyPoints(projection, request, revision),
@@ -190,6 +191,7 @@ export function useHistory(
     };
   const props = { points, current, select };
   return {
+    rowExplore: null as ReactNode,
     history: <Chart calendars={calendars} key={revision} {...props} />,
     source: <Sources {...props} />,
     inspected: current.display,

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 export type MonitorRow = {
   id: string;
@@ -62,9 +62,11 @@ export function Watchlist({
   rows,
   selected,
   onSelect,
+  rowExplore,
 }: {
   rows: readonly MonitorRow[];
   selected: string | null;
+  rowExplore?: ReactNode;
   onSelect?: (id: string) => void;
 }) {
   return (
@@ -115,6 +117,7 @@ export function Watchlist({
                   ) : (
                     instrumentLabel(row.id)
                   )}
+                  {row.id === selected && row.last !== "—" && rowExplore}
                 </th>
                 <td title={row.name}>
                   <span>{row.name}</span>
