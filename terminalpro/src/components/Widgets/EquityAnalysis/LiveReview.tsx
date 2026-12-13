@@ -73,6 +73,8 @@ export function LiveReview({
 }
 
 function StatementPlot({
+  activeIndex,
+  onInspect,
   line,
   billions,
   evidence,
@@ -80,6 +82,8 @@ function StatementPlot({
   line: LiveLine;
   billions: boolean;
   evidence?: AnnualEvidence;
+  activeIndex: number;
+  onInspect: (index: number) => void;
 }) {
   const reported = line.points.filter((p) => p.exact !== null);
   const currencies = new Set(reported.map((p) => p.currency));
@@ -104,7 +108,14 @@ function StatementPlot({
         {line.label}
         <small>FMP · {unit}</small>
       </h2>
-      <Chart evidence={evidence} points={points} unit={unit} single />
+      <Chart
+        activeIndex={activeIndex}
+        onInspect={onInspect}
+        evidence={evidence}
+        points={points}
+        unit={unit}
+        single
+      />
     </>
   );
 }
@@ -175,6 +186,8 @@ function AnnualStatements({
         <section className="pair">
           <article>
             <StatementPlot
+              activeIndex={index}
+              onInspect={year}
               evidence={liveAnnual(view, selected, revision)}
               line={selected}
               billions={billions}

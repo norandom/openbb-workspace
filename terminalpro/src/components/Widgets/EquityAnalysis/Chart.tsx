@@ -22,6 +22,8 @@ export default function Chart({
   single,
 }: {
   evidence?: AnnualEvidence;
+  activeIndex?: number;
+  onInspect?: (index: number) => void;
   points: Point[];
   unit: string;
   single?: boolean;

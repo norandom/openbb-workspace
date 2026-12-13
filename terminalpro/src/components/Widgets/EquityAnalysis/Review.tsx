@@ -38,6 +38,8 @@ function Inspector({
           </small>
         </h2>
         <Chart
+          activeIndex={index}
+          onInspect={setIndex}
           evidence={evidence}
           points={line.points.map((p) => ({
             year: p.year,
