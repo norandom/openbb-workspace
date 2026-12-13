@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+export const FRED_WIDGET = "economy_fred_series_fred_obb";
 export const PERSONAL_WIDGET = "qopenbb_personal_investigation";
 
 const day = z.iso.date();
@@ -17,7 +18,7 @@ const range = {
 export const source = z
   .discriminatedUnion("widget", [
     z.strictObject({
-      widget: z.literal("economy_fred_series_fred_obb"),
+      widget: z.literal(FRED_WIDGET),
       symbol: z.string().regex(/^[A-Z0-9_]{1,24}(?:,[A-Z0-9_]{1,24}){0,15}$/),
       ...range,
       start: day.nullable(),

@@ -18,6 +18,7 @@ import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { cn, saveToLS } from "~/lib/utils";
 import DragFileHere from "./AI/DragFileHere";
+import { changedDashboardLayout } from "./dashboardGridLayout";
 import { useDragAndDropFiles } from "./GridLayout.hooks";
 import Icon from "./Icon";
 import { useMonitorGrid } from "./Widgets/Monitor/Slot";
@@ -109,43 +110,10 @@ const ResponsiveGrid = forwardRef<HTMLDivElement, GridLayoutProps>(
         setPointerEvents(true);
         if (layout.length === 0) return;
         if (layout[0].i === "empty") return;
-        // The grid can be narrow even when the browser is wide. A responsive
-        // projection must never replace the saved desktop positions.
-        const stacked = responsive?.xs === layout || responsive?.xxs === layout;
-        if (tabId && saveTab && stacked) {
-          const original = new Map(layouts?.map((cell) => [cell.i, cell]));
-          // A breakpoint change alone is not a user resize. Persisting a
-          // synthetic mobileH here would also lock later desktop edits.
-          if (layout.every(cell => {
-            const previous = original.get(cell.i);
-            if (!previous) return false;
-            const height = "mobileH" in previous ? Number(previous.mobileH) : previous.h;
-            return cell.static || cell.h === Math.max(height || previous.h, 8);
-          })) return;
-          layout = layout.map((cell) => {
-            const desktop = original.get(cell.i);
-            if (!desktop) return cell;
-            if (cell.static || cell.h === Math.max(desktop.h, 8)) return desktop;
-            return { ...desktop, mobileH: cell.h };
-          });
-        }
         if (tabId && saveTab) {
-          updateTabWidgetsLayout(
-            tabId,
-            layout.map((item) => {
-              // remove all undefined values from the layout
-              // this is to prevent dashboard diff always being different causing
-              // unnecessary saves to the server
-              const newItem = { ...item };
-              for (const key in newItem)
-                if (newItem[key] === undefined) delete newItem[key];
-
-              if (!newItem.minH) newItem.minH = 4;
-              if (!newItem.minW) newItem.minW = 8;
-              return newItem;
-            }),
-            currentTab,
-          );
+          const stacked = responsive?.xs === layout || responsive?.xxs === layout;
+          const changed = changedDashboardLayout(layouts, layout, stacked);
+          if (changed) updateTabWidgetsLayout(tabId, changed, currentTab);
         } else {
           if (saveToLocalStorage) {
             saveToLS(localStorageKey, "layout", layout);
@@ -290,18 +258,21 @@ const ResponsiveGrid = forwardRef<HTMLDivElement, GridLayoutProps>(
     const layoutsMemo = useMemo(() => {
       let currentY = 0;
       // Saved array positions identify instances. Stack a copy in the visible reading order.
-      const mobileLayouts = layouts?.slice().sort((a, b) => a.y - b.y || a.x - b.x).map((item) => {
-        const mobileItem = {
-          ...item,
-          x: 0,
-          w: 40,
-          y: currentY,
-          // @ts-expect-error
-          h: item.static ? item.h : Math.max(item.mobileH || item.h, 8),
-        };
-        currentY += mobileItem.h;
-        return mobileItem;
-      });
+      const mobileLayouts = layouts
+        ?.slice()
+        .sort((a, b) => a.y - b.y || a.x - b.x)
+        .map((item) => {
+          const mobileItem = {
+            ...item,
+            x: 0,
+            w: 40,
+            y: currentY,
+            // @ts-expect-error
+            h: item.static ? item.h : Math.max(item.mobileH || item.h, 8),
+          };
+          currentY += mobileItem.h;
+          return mobileItem;
+        });
 
       return {
         xxs: mobileLayouts,
@@ -392,8 +363,11 @@ const ResponsiveGrid = forwardRef<HTMLDivElement, GridLayoutProps>(
   },
 );
 
-export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>((props, ref) =>
-  useMonitorGrid(props.saveTab, props.children) ?? <ResponsiveGrid ref={ref} {...props} />,
+export const GridLayout = forwardRef<HTMLDivElement, GridLayoutProps>(
+  (props, ref) =>
+    useMonitorGrid(props.saveTab, props.children) ?? (
+      <ResponsiveGrid ref={ref} {...props} />
+    ),
 );
 
 export default memo(GridLayout);

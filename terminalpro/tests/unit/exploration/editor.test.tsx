@@ -584,7 +584,7 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
   const { MemoryRouter } = await import("react-router-dom");
   const { TabContext } = await import("~/lib/contexts/TabContext");
   const { WidgetContext } = await import("~/components/Widget.context");
-  const { ExploreEntry } = await import(
+  const { ExploreEntry, useReopenSource } = await import(
     "~/components/General/Table/Chart/ExploreEntry"
   );
   const { seriesKey } = await import("~/lib/exploration/alignment");
@@ -618,6 +618,12 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
       return { data: { success: true } };
     });
   const granted = vi.fn().mockResolvedValue(true);
+  function SourceQuery() {
+    const source = useReopenSource();
+    return (
+      <output aria-label="FRED query source">{source ? "saved" : "dashboard"}</output>
+    );
+  }
   function openSource(edition: string, saved?: string) {
     useAuthStore.setState({
       user: { uuid: "analyst", token: crypto.randomUUID() } as any,
@@ -664,6 +670,7 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
           }}
         >
           <WidgetContext.Provider value={{ uuid: widget } as any}>
+            <SourceQuery />
             <section aria-label="Source history">
               <table>
                 <tbody>
@@ -733,6 +740,13 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
       /source\.example|edition-a|yield:0229/,
     );
     first.unmount();
+    const cancelled = openSource("edition-b", id);
+    await screen.findByRole("region", { name: "Changed investigation coverage" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("FRED query source")).toHaveTextContent("dashboard"),
+    );
+    cancelled.unmount();
     openSource("edition-b", id);
     await screen.findByRole("region", { name: "Changed investigation coverage" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -747,6 +761,12 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
       within(history).getByRole("button", { name: handoff.opening.selectedRowIds[0] }),
     ).toHaveFocus();
     expect(history.scrollTop).toBe(0);
+    await waitFor(() =>
+      expect(screen.getByLabelText("FRED query source")).toHaveTextContent("dashboard"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+    await screen.findByRole("button", { name: "Line. Selected" });
+    expect(post).toHaveBeenCalledTimes(2);
   } finally {
     useAppStore.setState({ items, itemsStoredInCloud });
   }

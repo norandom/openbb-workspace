@@ -1,6 +1,7 @@
 import { Responsive } from "@jose-donato/react-grid-layout";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, type Mock, vi } from "vitest";
+import { changedDashboardLayout } from "~/components/dashboardGridLayout";
 import { GridLayout } from "~/components/GridLayout";
 import useIsMobile from "~/hooks/useIsMobile";
 import { useTabContext } from "~/lib/contexts/TabContext";
@@ -139,6 +140,65 @@ describe("GridLayout", () => {
 
     // The onLayoutChange callback should be set up to call updateTabWidgetsLayout
     expect(mockUpdateTabWidgetsLayout).not.toHaveBeenCalled(); // Only called when layout actually changes
+  });
+
+  it("ignores an unchanged desktop projection with normalized defaults", () => {
+    const cell = { i: "origin", x: 0, y: 0, w: 20, h: 10 };
+    const persist = vi.fn();
+    mockUseShallowAppStore.mockReturnValue(persist);
+    mockUseTabContext.mockReturnValue({ ...defaultTabContextValue, layouts: [cell] });
+    render(
+      <GridLayout saveTab>
+        <div key="origin" />
+      </GridLayout>,
+    );
+    const props = (Responsive as Mock).mock.lastCall![0];
+    const projected = [
+      {
+        ...cell,
+        moved: false,
+        static: false,
+        isResizable: undefined,
+        minH: 4,
+        minW: 8,
+      },
+    ];
+    act(() => props.onLayoutChange(projected, { lg: projected }));
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it("retains desktop positions during stacking and persists a deliberate mobile resize", () => {
+    const saved = [{ i: "origin", x: 4, y: 1, w: 18, h: 12, mobileH: 9 }];
+    const stacked = { i: "origin", x: 0, y: 0, w: 40, h: 9 };
+    expect(changedDashboardLayout(saved, [stacked], true)).toBeUndefined();
+    expect(changedDashboardLayout(saved, [{ ...stacked, h: 12 }], true)).toEqual([
+      { ...saved[0], mobileH: 12, minH: 4, minW: 8 },
+    ]);
+  });
+
+  it("persists an intentional resize after the investigation returns to its origin", () => {
+    const cell = { i: "origin", x: 0, y: 0, w: 20, h: 10 };
+    const persist = vi.fn();
+    mockUseShallowAppStore.mockReturnValue(persist);
+    mockUseTabContext.mockReturnValue({ ...defaultTabContextValue, layouts: [cell] });
+    const grid = (editable: boolean) => (
+      <GridLayout saveTab={editable}>
+        <div key="origin" />
+      </GridLayout>
+    );
+    const { rerender } = render(grid(false));
+    rerender(grid(true));
+    expect(persist).not.toHaveBeenCalled();
+    const props = (Responsive as Mock).mock.lastCall![0];
+    expect(props.isDraggable).toBe(true);
+    expect(props.isResizable).toBe(true);
+    const resized = { ...cell, h: 12 };
+    act(() => props.onLayoutChange([resized]));
+    expect(persist).toHaveBeenCalledWith(
+      "tab1",
+      [expect.objectContaining(resized)],
+      "tab1",
+    );
   });
 
   it("handles mobile mode correctly", () => {

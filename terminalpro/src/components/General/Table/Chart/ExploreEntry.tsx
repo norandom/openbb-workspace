@@ -1,6 +1,5 @@
 import isEqual from "lodash.isequal";
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
 import { useWidgetContext } from "~/components/Widget.context";
 import { useTabContext } from "~/lib/contexts/TabContext";
 import { loadPersonal } from "~/lib/exploration/personal";
@@ -11,6 +10,7 @@ import {
   restoreChart,
 } from "~/lib/exploration/recipeFields";
 import type { ResearchAccess } from "~/lib/exploration/research";
+import { usePersonalReplay } from "~/lib/exploration/usePersonalReplay";
 import { useAuthStore } from "~/lib/state/auth";
 import { Explore, type ExploreProps } from "./Explore";
 
@@ -34,15 +34,10 @@ function useOrigin(): Origin {
 }
 function useSaved(enabled: boolean) {
   const origin = useOrigin();
-  const { state } = useLocation();
+  const replay = usePersonalReplay();
   const user = useAuthStore((s) => s.user);
   const target =
-    enabled &&
-    state?.widget === origin.widget &&
-    typeof state?.personal === "string" &&
-    /^[\da-f-]{36}$/i.test(state.personal)
-      ? state.personal
-      : undefined;
+    enabled && replay.widget === origin.widget ? replay.personal : undefined;
   const [result, set] = useState<{
     target: string;
     user: typeof user;
@@ -146,6 +141,7 @@ function useEntryOpening(
   frame: ExploreFrame,
   source: RecipeSource,
   captureReturn: Entry["captureReturn"],
+  replayId: string | undefined,
 ) {
   const [opening, open] = useState<Opening>();
   const [review, preview] = useState<Review>();
@@ -170,7 +166,7 @@ function useEntryOpening(
       signal.removeEventListener("abort", clear);
       request.current?.abort();
     };
-  }, [signal, user, revision]);
+  }, [signal, user, revision, replayId]);
   async function begin(saved?: InvestigationRecipe) {
     if (request.current || signal.aborted || !user?.token) return;
     const controller = new AbortController();
@@ -206,11 +202,13 @@ export function ExploreEntry({
   label = "Explore",
 }: Entry) {
   const saved = useSaved(savedTarget);
+  const replay = usePersonalReplay();
   const origin = useOrigin();
   const { opening, open, review, preview, message, waiting, begin } = useEntryOpening(
     frame,
     source,
     captureReturn,
+    saved?.target,
   );
   const trigger = useRef<HTMLButtonElement>(null);
   const launched = useRef<InvestigationRecipe>();
@@ -221,6 +219,11 @@ export function ExploreEntry({
     launched.current = saved.recipe;
     void latest.current(saved.recipe);
   }, [saved?.recipe]);
+  function close() {
+    open(undefined);
+    preview(undefined);
+    if (saved) replay.dismiss();
+  }
   const current = (item: Opening | undefined) =>
     item?.frame.research.signal === frame.research.signal &&
     item.frame.selection.openingRevision === frame.selection.openingRevision &&
@@ -229,6 +232,7 @@ export function ExploreEntry({
     <>
       <button
         type="button"
+        className="qopenbb-explore-entry"
         ref={trigger}
         disabled={waiting || frame.research.signal.aborted}
         onClick={() => begin(saved?.recipe)}
@@ -243,14 +247,14 @@ export function ExploreEntry({
             open(review.opening);
             preview(undefined);
           }}
-          cancel={() => preview(undefined)}
+          cancel={close}
         />
       )}
       {opening && current(opening) && (
         <Explore
           {...opening.frame}
           returnFocus={trigger.current}
-          onClose={() => open(undefined)}
+          onClose={close}
           onReturn={opening.restore}
           personal={{
             origin,

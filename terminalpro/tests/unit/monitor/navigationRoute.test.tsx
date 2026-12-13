@@ -75,4 +75,5 @@ it("uses the saved role before shell defaults and fails closed on unknown links"
   expect(screen.queryByText(/outer\//)).toBeNull();
   fireEvent.click(screen.getByText("Denied"));
   expect(screen.getByText("Missing dashboard")).toBeTruthy();
+  expect(shell.updateTabData).not.toHaveBeenCalled();
 });

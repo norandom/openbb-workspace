@@ -129,7 +129,12 @@ export function FredActions({
   if (error) return <span role="alert">{error}</span>;
   if (!selection || !source || !research)
     return (
-      <button type="button" disabled title="No verified FRED observations selected">
+      <button
+        className="qopenbb-explore-entry"
+        type="button"
+        disabled
+        title="No verified FRED observations selected"
+      >
         Explore
       </button>
     );
@@ -142,16 +147,13 @@ export function FredActions({
     if (period < start) start = period;
     if (period > end) end = period;
   }
+  const unitWords = ref.unit.toUpperCase().split(/[^A-Z]+/);
   const currency =
-    ref.currency &&
-    !ref.unit
-      .toUpperCase()
-      .split(/[^A-Z]+/)
-      .includes(ref.currency.toUpperCase())
+    ref.currency && !unitWords.includes(ref.currency.toUpperCase())
       ? ref.currency
       : null;
   return (
-    <div className="flex flex-wrap items-center gap-2 px-2 text-xs">
+    <div className="qopenbb-fred-selection">
       <span>
         {ref.instrument} · FRED / {ref.institution} ·{" "}
         {[currency, ref.unit, ref.frequency, ref.basis].filter(Boolean).join(" · ")}

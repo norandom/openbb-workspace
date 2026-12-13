@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TabProvider, useTabContext } from "~/lib/contexts/TabContext";
+import { PERSONAL_WIDGET } from "~/lib/exploration/recipe";
 import TabPage from "~/routes/tab";
 
 vi.mock("react-router-dom", async () => {
@@ -11,7 +12,6 @@ vi.mock("react-router-dom", async () => {
     ...actual,
     useParams: () => ({ id: "test-tab-id" }),
     useSearchParams: () => [new URLSearchParams({ tab: "main" }), vi.fn()],
-    useNavigate: () => vi.fn(),
   };
 });
 
@@ -82,8 +82,10 @@ vi.mock("~/components/General/SearchResultsNotFound", () => ({
 }));
 
 vi.mock("~/components/GridLayout", () => ({
-  default: ({ children }: { children: ReactNode }) => (
-    <div data-testid="grid-layout">{children}</div>
+  default: ({ children, saveTab }: { children: ReactNode; saveTab: boolean }) => (
+    <div data-testid="grid-layout" data-save-layout={saveTab}>
+      {children}
+    </div>
   ),
 }));
 
@@ -252,6 +254,105 @@ describe("TabPage", () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    { widgetId: PERSONAL_WIDGET, personal: undefined, persist: false },
+    {
+      widgetId: "economy_fred_series_fred_obb",
+      personal: "02479dfd-d5a2-4ac1-a57c-5f5caf83997a",
+      persist: false,
+    },
+    { widgetId: "ordinary", personal: undefined, persist: true },
+    {
+      widgetId: "economy_fred_series_fred_obb",
+      templateId: "custom-feed-fred",
+      persist: false,
+      layout: true,
+    },
+    {
+      widgetId: "economy_fred_series_fred_obb",
+      templateId: "custom-feed-analysis",
+      persist: true,
+    },
+    { widgetId: "ordinary", templateId: "custom-feed-fred", persist: true },
+  ])("handles navigation writes for $widgetId", async ({
+    widgetId,
+    personal,
+    templateId,
+    persist,
+    layout = persist,
+  }) => {
+    const { useShallowAppStore } = await import("~/lib/state/app");
+    const updateTabData = vi.fn();
+    vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
+      selector({
+        updateTabData,
+        getLastInnerTab: () => "main",
+        items: {
+          "test-tab-id": {
+            data: {
+              templateId,
+              widgets: [{ id: "w", widgetId, sourceId: "feed" }],
+              gridLayout: { main: [{ i: "w", x: 0, y: 0, w: 20, h: 10 }] },
+            },
+          },
+        },
+      }),
+    );
+    render(
+      <MemoryRouter
+        initialEntries={[
+          { pathname: "/app/test-tab-id", state: { personal, widget: "w" } },
+        ]}
+      >
+        <TabPage />
+      </MemoryRouter>,
+    );
+    expect(updateTabData).toHaveBeenCalledTimes(persist ? 1 : 0);
+    expect(screen.getByTestId("grid-layout")).toHaveAttribute(
+      "data-save-layout",
+      String(layout),
+    );
+  });
+
+  it("can exit a failed replay at its origin without an editor or an implicit dashboard write", async () => {
+    const { useShallowAppStore } = await import("~/lib/state/app");
+    const updateTabData = vi.fn();
+    vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
+      selector({
+        updateTabData,
+        getLastInnerTab: () => "main",
+        items: { "test-tab-id": { data: { gridLayout: { main: [{ i: "origin" }] } } } },
+      }),
+    );
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/app/test-tab-id",
+            state: {
+              personal: "02479dfd-d5a2-4ac1-a57c-5f5caf83997a",
+              widget: "origin",
+            },
+          },
+        ]}
+      >
+        <TabPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("grid-layout")).toHaveAttribute(
+      "data-save-layout",
+      "false",
+    );
+    act(() =>
+      screen.getByRole("button", { name: "Exit personal investigation" }).click(),
+    );
+    expect(screen.getByTestId("grid-layout")).toHaveAttribute(
+      "data-save-layout",
+      "true",
+    );
+    expect(updateTabData).not.toHaveBeenCalled();
+  });
+
   it("renders grid layout when widgets exist", async () => {
     const { useShallowAppStore } = await import("~/lib/state/app");
     vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
@@ -340,7 +441,7 @@ describe("TabPage", () => {
     expect(screen.getByTestId("empty-dashboard-cta")).toBeInTheDocument();
   });
 
-  it("renders app not found when no layout exists", async () => {
+  it("lets the analyst exit a saved investigation when its origin is unavailable", async () => {
     const { useShallowAppStore } = await import("~/lib/state/app");
     vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
       selector({
@@ -353,12 +454,26 @@ describe("TabPage", () => {
 
     await act(async () => {
       render(
-        <MemoryRouter initialEntries={["/app/non-existent-tab"]}>
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: "/app/non-existent-tab",
+              state: {
+                personal: "02479dfd-d5a2-4ac1-a57c-5f5caf83997a",
+                widget: "absent",
+              },
+            },
+          ]}
+        >
           <TabPage />
         </MemoryRouter>,
       );
     });
 
+    expect(screen.getByTestId("app-not-found")).toBeInTheDocument();
+    const exit = screen.getByRole("button", { name: "Exit personal investigation" });
+    act(() => exit.click());
+    expect(exit).not.toBeInTheDocument();
     expect(screen.getByTestId("app-not-found")).toBeInTheDocument();
   });
 });

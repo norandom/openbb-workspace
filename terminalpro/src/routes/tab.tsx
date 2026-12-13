@@ -8,6 +8,8 @@ import GridLayout from "~/components/GridLayout";
 import { WidgetWrapper } from "~/components/Widget";
 import { RepairMonitor } from "~/components/Widgets/Monitor/Surface";
 import { TabProvider } from "~/lib/contexts/TabContext";
+import { FRED_WIDGET, PERSONAL_WIDGET } from "~/lib/exploration/recipe";
+import { usePersonalReplay } from "~/lib/exploration/usePersonalReplay";
 import { monitorRoute } from "~/lib/monitor/workspace";
 import { type GridData, useAppStore, useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
@@ -72,6 +74,21 @@ export default function TabPage() {
   const monitor = isShared ? sharedRoute : localRoute;
   const currentTab =
     monitor?.active.tab_id ?? (searchParams.get("tab") || lastInnerTab || "");
+  const replay = usePersonalReplay();
+  const personalCopy = useShallowAppStore((store) => {
+    const widgets = store.items?.[id]?.data?.widgets;
+    return widgets?.length === 1 && widgets[0].widgetId === PERSONAL_WIDGET;
+  });
+  const fredTemplate = useShallowAppStore((store) => {
+    const data = store.items?.[id]?.data;
+    return data?.widgets?.some(
+      (widget) =>
+        String(widget.widgetId) === FRED_WIDGET &&
+        !!widget.sourceId &&
+        data.templateId === `custom-${widget.sourceId}-fred`,
+    );
+  });
+  const investigation = personalCopy || replay.active;
   const invalid = monitor === null;
   const canonical = !!monitor && !searchParams.has("tab");
 
@@ -155,7 +172,7 @@ export default function TabPage() {
       hasGrid ? (
         <GridLayout
           extraClassName="lg:mx-3 pb-56"
-          saveTab={true}
+          saveTab={!!monitor || !investigation}
           saveToLocalStorage={false}
         >
           {gridItemsMemo}
@@ -163,13 +180,22 @@ export default function TabPage() {
       ) : (
         emptyDashMemo
       ),
-    [hasGrid, emptyDashMemo, gridItemsMemo],
+    [hasGrid, emptyDashMemo, gridItemsMemo, monitor, investigation],
   );
 
   const noLayout = gridLayout === undefined;
-  return useMemo(
-    () =>
-      invalid ? (
+  return (
+    <>
+      {replay.active && (
+        <button
+          type="button"
+          className="qopenbb-explore-entry"
+          onClick={replay.dismiss}
+        >
+          Exit personal investigation
+        </button>
+      )}
+      {invalid ? (
         <RepairMonitor />
       ) : noLayout ? (
         <AuthedAppNotFound />
@@ -177,6 +203,7 @@ export default function TabPage() {
         <TabProvider
           key={JSON.stringify([id, currentTab])}
           controlled
+          recordVisit={!investigation && !fredTemplate && !monitor}
           currentTab={currentTab}
           tabId={id}
           layouts={currentGrid}
@@ -184,7 +211,7 @@ export default function TabPage() {
         >
           {gridLayoutRootMemo}
         </TabProvider>
-      ),
-    [invalid, currentTab, currentGrid, gridLayoutRootMemo, id, isShared, noLayout],
+      )}
+    </>
   );
 }

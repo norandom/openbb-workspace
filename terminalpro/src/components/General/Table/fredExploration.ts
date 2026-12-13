@@ -10,14 +10,18 @@ import {
   parseFinancialEvidence,
 } from "~/lib/companyResearch/financialEnvelope";
 import { useTabContext } from "~/lib/contexts/TabContext";
-import { type RecipeSource, source as sourceSchema } from "~/lib/exploration/recipe";
+import {
+  FRED_WIDGET,
+  type RecipeSource,
+  source as sourceSchema,
+} from "~/lib/exploration/recipe";
 import type { ResearchAccess } from "~/lib/exploration/research";
 import { createSelection, type SourceRow } from "~/lib/exploration/selection";
 import { useAuthStore } from "~/lib/state/auth";
 import { usePermissionsStore } from "~/lib/state/permissions";
 import type { SharedItem } from "~/lib/state/sharedApp";
 
-export const FRED_WIDGET = "economy_fred_series_fred_obb";
+export { FRED_WIDGET };
 export type FredSource = Extract<RecipeSource, { widget: typeof FRED_WIDGET }>;
 
 // Reviewed attributions for the installed series. Each series page links its

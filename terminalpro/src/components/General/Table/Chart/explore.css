@@ -265,3 +265,50 @@
 .qopenbb-explore .explore-research table :is(th, td):is(:nth-child(5), :nth-child(8)) {
   text-align: right;
 }
+
+.qopenbb-fred-selection {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 8px;
+  border-block-end: 1px solid var(--q-rule, currentColor);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.qopenbb-fred-selection > span:first-child {
+  font-weight: 600;
+}
+button.qopenbb-explore-entry {
+  flex: none;
+  padding: 2px 8px;
+  min-height: 26px;
+  color: var(--q-cyan, #006d79);
+  background: var(--q-panel, #f8fafc);
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  font: 600 12px / 1.3 var(--q-mono, ui-monospace, monospace);
+}
+.dark button.qopenbb-explore-entry {
+  background: var(--q-panel, #0e151d);
+  color: var(--q-cyan, #51d6dc);
+}
+.qopenbb-fred-selection > .qopenbb-explore-entry {
+  margin-inline-start: auto;
+}
+.monitor-row button + .qopenbb-explore-entry {
+  margin-inline-start: 6px;
+}
+.qopenbb-explore-entry:hover:enabled {
+  text-decoration: underline;
+}
+button.qopenbb-explore-entry:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+button.qopenbb-explore-entry:disabled {
+  opacity: 0.6;
+}

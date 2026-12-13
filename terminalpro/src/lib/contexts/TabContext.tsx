@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { Layout } from "react-grid-layout";
@@ -17,6 +18,7 @@ export type TabProviderProps = {
   layouts: Layout[];
   isShared?: boolean;
   controlled?: boolean;
+  recordVisit?: boolean;
   setLayouts?: (layouts: Layout[]) => void;
   children: ReactNode;
 };
@@ -67,9 +69,13 @@ export function TabProvider(props: TabProviderProps) {
     [isShared, getWidgetById, getSharedWidgetById, tabId],
   );
 
+  const visited = useRef<string>();
   useEffect(() => {
-    if (tabId) updateTabData(tabId, { lastUpdated: Date.now() });
-  }, [tabId]);
+    // Clearing a personal replay on its origin ends the investigation within the same visit.
+    if (!tabId || visited.current === tabId) return;
+    visited.current = tabId;
+    if (props.recordVisit !== false) updateTabData(tabId, { lastUpdated: Date.now() });
+  }, [tabId, props.recordVisit, updateTabData]);
 
   // Dashboard routes own their grid. Reusing the last tab's widget IDs makes
   // the responsive grid synthesize 1x1 cells for every new child.
