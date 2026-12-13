@@ -22,7 +22,7 @@ export type SeriesAlignment =
       status: "ready";
       dates: AlignedDate[];
       series: [SourceRow, SourceRow];
-      frequency: string;
+      frequency: string | null;
       leftOnly: number;
       rightOnly: number;
       matched: number;
@@ -46,11 +46,28 @@ function scale(ref: ObservationRef) {
   return JSON.stringify([ref.unit, ref.currency, ref.scale, ref.basis]);
 }
 
+function sameRelease(left: ObservationRef, right: ObservationRef) {
+  return Boolean(
+    left.releaseId &&
+      left.releaseId === right.releaseId &&
+      left.period === right.period &&
+      left.revision === right.revision &&
+      left.source === right.source &&
+      left.dataset === right.dataset &&
+      left.instrument === right.instrument &&
+      left.unit === right.unit &&
+      left.currency &&
+      left.currency === right.currency &&
+      left.scale === right.scale,
+  );
+}
+
 /** A date can contribute at most one observation from either source edition. */
 export function alignSeries(
   rows: readonly SourceRow[],
   keys: readonly string[],
   opening: readonly SourceRow[] = rows,
+  allowSingleRelease = false,
 ): SeriesAlignment {
   if (keys.length !== 2 || keys[0] === keys[1])
     return unavailable("Select two distinct series to compare.");
@@ -77,20 +94,31 @@ export function alignSeries(
   const right = series.right ?? opening.find((row) => seriesKey(row.ref) === keys[1]);
   if (!left || !right)
     return unavailable("Both series need source metadata in the opening selection.");
-  const frequency = left.ref.frequency;
-  if (!frequency?.trim() || frequency !== right.ref.frequency)
+  const release =
+    allowSingleRelease && opening.length === 2 && sameRelease(left.ref, right.ref);
+  if (
+    allowSingleRelease &&
+    !release &&
+    left.ref.dataset === "fmp_calendar_earnings" &&
+    right.ref.dataset === left.ref.dataset
+  )
+    return unavailable(
+      "A release comparison requires verified figures from the same release with matching units, currency and scale.",
+    );
+  const frequency = left.ref.frequency ?? null;
+  if (!release && (!frequency?.trim() || frequency !== right.ref.frequency))
     return unavailable(
       "Both series must declare the same frequency for exact-date alignment.",
     );
   const dates = [...periods.values()].sort((a, b) => a.period.localeCompare(b.period));
   const leftOnly = dates.filter((d) => !d.right).length;
   const rightOnly = dates.filter((d) => !d.left).length;
-  const sameScale = scale(left.ref) === scale(right.ref);
+  const sameScale = release || scale(left.ref) === scale(right.ref);
   return {
     status: "ready",
     dates,
     series: [left, right],
-    frequency,
+    frequency: release ? null : frequency,
     leftOnly,
     rightOnly,
     matched: dates.length - leftOnly - rightOnly,

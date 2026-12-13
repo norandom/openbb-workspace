@@ -2,6 +2,7 @@ export type ObservationRef = Readonly<{
   source: string;
   institution?: string;
   frequency?: string;
+  releaseId?: string;
   dataset: string;
   field: string;
   instrument: string;
@@ -89,6 +90,7 @@ const refFields = {
   source: true,
   institution: true,
   frequency: true,
+  releaseId: true,
   dataset: true,
   field: true,
   instrument: true,

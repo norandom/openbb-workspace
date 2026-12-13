@@ -69,7 +69,7 @@ function EditorOpener() {
   useLayoutEffect(() => {
     if (!expanded) opener.current?.focus();
   }, [expanded]);
-  if (expanded) return null;
+  if (expanded || !updateWidget) return null;
   return (
     <button
       type="button"
@@ -86,7 +86,10 @@ function EditorOpener() {
   );
 }
 
-function useExploreWidget(initialColumns: string[]) {
+function useExploreWidget(
+  initialColumns: string[],
+  initialFamily: "line" | "groupedColumn",
+) {
   const uuid = useId();
   const saved = useContext(PersonalContext)?.initial;
   const [initial] = useState<WidgetT>(() => ({
@@ -98,7 +101,7 @@ function useExploreWidget(initialColumns: string[]) {
       chartView: { enabled: true },
       chartSettingsOpen: true,
       chartModel: {
-        chartType: saved?.family ?? "line",
+        chartType: saved?.family ?? initialFamily,
         cellRange: {
           columns: saved?.columns ?? initialColumns,
           rowStartIndex: null,
@@ -155,15 +158,17 @@ function ExploreSession({
   selection: SelectionView;
   resetControl: ReactNode;
 }) {
-  const { rowData, columnDefs, initialColumns } = useMemo(
+  const { rowData, columnDefs, initialColumns, initialFamily, openingNotice } = useMemo(
     () => projectExploreTable(selection.rows),
     [selection.rows],
   );
-  const { context, transactions } = useExploreWidget(initialColumns);
+  const { context, transactions } = useExploreWidget(initialColumns, initialFamily);
+  const saved = useContext(PersonalContext)?.initial;
   return (
     <WidgetContext.Provider value={context}>
       <WidgetTransactionContext.Provider value={transactions}>
         <Table>
+          {!saved && openingNotice && <p role="status">{openingNotice}</p>}
           <ExplorePanes
             selection={selection}
             resetControl={resetControl}

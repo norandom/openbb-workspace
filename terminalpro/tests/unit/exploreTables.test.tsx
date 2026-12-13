@@ -43,6 +43,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   state.saved = undefined;
+  state.raw = [];
   useAppStore.setState({ items: {} });
 });
 function bind(
@@ -96,7 +97,7 @@ it("opens only the filtered historical observations with their frozen edition", 
   });
   expect(view.source.edition).toBe("historical");
   const link = screen.getByRole("link", { name: /Start live investigation/ });
-  expect(link.getAttribute("href")).toBe("/app/live?tab=prices");
+  expect(link.getAttribute("href")).toBe("/app/live?tab=prices&price=price");
   expect(link.getAttribute("target")).toBe("_blank");
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -174,4 +175,67 @@ it("keeps raw amounts when a requested annual period does not verify flow covera
   expect(rows[0].ref.basis).toBe("annual requested · flow coverage unknown");
   expect(state.raw[0].ref).not.toHaveProperty("frequency");
   expect(title).toContain("flow coverage unknown");
+});
+it.each([
+  ["fundamental/balance", "total_current_assets", "currency"],
+  ["fundamental/cash", "operating_cash_flow", "currency"],
+  ["price/historical", "close", "currency/share"],
+  ["historical_market_cap", "market_cap", "currency"],
+])("keeps the installed %s chart on its own source field", (route, field, unit) => {
+  const evidence = structuredClone(nativeIncome);
+  if (evidence.metadata.status !== "known") throw new Error("Missing test metadata");
+  const meta = evidence.metadata.value;
+  const daily = !route.startsWith("fundamental");
+  const widget = `equity_${route.replace("/", "_")}_fmp_obb`;
+  Object.assign(meta, {
+    dataset: `equity/${route}`,
+    fields: {
+      [field]: {
+        unit,
+        scale: 1,
+        observation_date_field: daily ? "date" : "period_ending",
+        currency_field: daily ? null : "reported_currency",
+      },
+    },
+  });
+  if (daily)
+    Object.assign(evidence.originalRows[0], {
+      date: "2024-12-31",
+      period_ending: undefined,
+    });
+  Object.assign(evidence.originalRows[0], { [field]: 15 });
+  bind(evidence, widget, field, [0]);
+  expect(state.raw[0]?.ref).toMatchObject({
+    instrument: "TEST",
+    dataset: meta.dataset,
+    field,
+    unit,
+    currency: daily ? null : "USD",
+  });
+  cleanup();
+  meta.dataset = "equity/wrong";
+  bind(evidence, widget, field, [0]);
+  expect(screen.getByText(/Explore unavailable/)).toBeTruthy();
+});
+it("prefers an immediately visible live chart for the same instrument", () => {
+  const target = (y: number, symbol = "TEST") => ({
+    data: {
+      widgets: [
+        {
+          id: "p",
+          widgetId: "equity_price_historical_fmp_obb",
+          innerTab: "price",
+          storage: { params: { symbol } },
+        },
+      ],
+      gridLayout: { price: [{ i: "p", y }] },
+    },
+  });
+  useAppStore.setState({
+    items: { deep: target(46), other: target(0, "OTHER"), starter: target(2) },
+  } as unknown as Partial<ReturnType<typeof useAppStore.getState>>);
+  bind(nativeGallery, "qopenbb_gallery_line", "TEST", [1]);
+  expect(screen.getByRole("link").getAttribute("href")).toBe(
+    "/app/starter?tab=price&price=p",
+  );
 });

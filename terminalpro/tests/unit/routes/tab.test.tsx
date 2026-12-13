@@ -231,7 +231,7 @@ describe("TabProvider", () => {
     const customSetLayouts = vi.fn();
     const TestComponent = () => {
       const { setLayouts } = useTabContext();
-      return <button onClick={() => setLayouts([])}>Update layouts</button>;
+      return <button onClick={() => setLayouts?.([])}>Update layouts</button>;
     };
 
     render(
@@ -272,6 +272,36 @@ describe("TabPage", () => {
       widgetId: "economy_fred_series_fred_obb",
       templateId: "custom-feed-analysis",
       persist: true,
+    },
+    {
+      widgetId: "equity_fundamental_income_fmp_obb",
+      templateId: "custom-feed-qopenbb-starter",
+      persist: false,
+      layout: true,
+    },
+    {
+      widgetId: "company_research",
+      templateId: "custom-feed-company-research",
+      persist: false,
+      layout: true,
+    },
+    {
+      widgetId: "events_documents_story",
+      templateId: "custom-feed-events-and-documents",
+      persist: false,
+      layout: true,
+    },
+    {
+      widgetId: "issuer_annual_review",
+      templateId: "custom-feed-annual-review",
+      persist: false,
+      layout: true,
+    },
+    {
+      widgetId: "qopenbb_gallery_line",
+      templateId: "custom-feed-qopenbb-historical-chart-gallery---january-2025",
+      persist: false,
+      layout: true,
     },
     { widgetId: "ordinary", templateId: "custom-feed-fred", persist: true },
   ])("handles navigation writes for $widgetId", async ({

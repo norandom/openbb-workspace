@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { useComposeRefs } from "~/hooks/useRefHooks";
+import type { SourceRow } from "~/lib/exploration/selection";
 import type { ApplicationChartReady } from "./application/applicationChartSessionTypes";
 import { ExploreControls } from "./ExploreControls";
 import { ExportButton, PlotExportContext } from "./ExploreExport";
@@ -42,6 +43,13 @@ export const ExploreChartHost = forwardRef<EChartsHostHandle, Props>(
     );
   },
 );
+
+function comparisonLabel(series: [SourceRow, SourceRow], side: 0 | 1) {
+  const ref = series[side].ref;
+  const other = series[1 - side].ref;
+  if (ref.instrument !== other.instrument) return ref.instrument;
+  return ref.source !== other.source ? ref.source : ref.field;
+}
 
 function useBoundFrame(
   plan: ReturnType<typeof projectExploreMarks> | undefined,
@@ -125,10 +133,13 @@ const BoundChartHost = forwardRef<
       ) : null}
       {plan && "comparison" in plan && plan.comparison && (
         <section aria-label="Series alignment">
-          Exact-date alignment · {plan.comparison.frequency} · {plan.comparison.matched}{" "}
-          matched · {plan.comparison.series[0].ref.instrument} only{" "}
-          {plan.comparison.leftOnly} · {plan.comparison.series[1].ref.instrument} only{" "}
-          {plan.comparison.rightOnly}. Original values. No forward fill or rebasing.
+          {plan.comparison.frequency
+            ? `Exact-date alignment · ${plan.comparison.frequency}`
+            : "Same earnings release"}{" "}
+          · {plan.comparison.matched} matched ·{" "}
+          {comparisonLabel(plan.comparison.series, 0)} only {plan.comparison.leftOnly} ·{" "}
+          {comparisonLabel(plan.comparison.series, 1)} only {plan.comparison.rightOnly}.
+          Original values. No forward fill or rebasing.
         </section>
       )}
       {plan?.marks && <ExploreSources bindings={plan.marks.bindings} />}

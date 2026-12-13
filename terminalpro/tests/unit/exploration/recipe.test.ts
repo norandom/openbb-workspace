@@ -108,3 +108,24 @@ it("only saves instrument filter text from the requested instruments", () => {
   expect(() => readRecipe(filter("unrelated-secret"))).toThrow(/unsupported settings/);
   expect(() => readRecipe(filter("https://elsewhere"))).toThrow();
 });
+
+it.each([
+  "equity_fundamental_income_fmp_obb",
+  "equity_fundamental_balance_fmp_obb",
+  "equity_fundamental_cash_fmp_obb",
+  "equity_price_historical_fmp_obb",
+  "equity_historical_market_cap_fmp_obb",
+])("reopens the installed live source %s with its saved editor settings", (widget) => {
+  const source = {
+    ...recipe.source,
+    widget,
+    symbol: "MSFT",
+    field: "selected",
+    edition: "live",
+  };
+  const saved = { ...recipe, source };
+  expect(readRecipe(saved)).toEqual(saved);
+  expect(() =>
+    readRecipe({ ...saved, source: { ...source, edition: "historical" } }),
+  ).toThrow();
+});

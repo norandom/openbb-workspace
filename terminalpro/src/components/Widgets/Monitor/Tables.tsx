@@ -12,7 +12,12 @@ import { type MonitorRequest, pin } from "~/lib/monitor/contract";
 import { monitorTransport } from "~/lib/monitor/transport";
 import { project } from "./display";
 import { verifiedGuide } from "./guide";
-import { historyPoints, type Point, type Projection } from "./historyOptions";
+import {
+  historyPoints,
+  instrumentLabel,
+  type Point,
+  type Projection,
+} from "./historyOptions";
 import { monitorPlotExport } from "./plotExport";
 import type { Observation } from "./recompute";
 
@@ -221,13 +226,7 @@ export type SourceRow = {
   field: string;
 };
 
-export function instrumentLabel(id: string | null) {
-  if (!id) return "None";
-  const [provider, series, symbol] = id.split(":");
-  if (provider === "fred" && series) return series;
-  if (provider === "fmp" && symbol) return symbol;
-  return id;
-}
+export { instrumentLabel } from "./historyOptions";
 
 function Trend({ values }: { values?: readonly number[] }) {
   if (!values || values.length < 2 || !values.every(Number.isFinite)) return <>—</>;

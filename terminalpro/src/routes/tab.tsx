@@ -18,6 +18,38 @@ import { resolveInnerTabParams } from "~/lib/utils";
 
 import AuthedAppNotFound from "./AuthedAppNotFound";
 
+const explorationTemplates = new Map([
+  [String(FRED_WIDGET), "fred"],
+  ["equity_fundamental_income_fmp_obb", "qopenbb-starter"],
+  ["company_research", "company-research"],
+  ["events_documents_story", "events-and-documents"],
+  ["issuer_annual_review", "annual-review"],
+  ["qopenbb_gallery_line", "qopenbb-historical-chart-gallery---january-2025"],
+]);
+
+function usePriceTarget(dashboard: string, tab: string, price: string | null) {
+  const target = useShallowAppStore(
+    (store) =>
+      price &&
+      store.items?.[dashboard]?.data?.widgets?.find(
+        (w) =>
+          w.id === price &&
+          w.innerTab === tab &&
+          !w.disabled &&
+          String(w.widgetId) === "equity_price_historical_fmp_obb",
+      )?.id,
+  );
+  useEffect(() => {
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-widget-id="${CSS.escape(target)}"]`)
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [target]);
+}
+
 function useTabWidgets() {
   const { id = "" } = useParams();
 
@@ -79,14 +111,17 @@ export default function TabPage() {
     const widgets = store.items?.[id]?.data?.widgets;
     return widgets?.length === 1 && widgets[0].widgetId === PERSONAL_WIDGET;
   });
-  const fredTemplate = useShallowAppStore((store) => {
+  usePriceTarget(id, currentTab, isShared ? null : searchParams.get("price"));
+  const explorationTemplate = useShallowAppStore((store) => {
     const data = store.items?.[id]?.data;
-    return data?.widgets?.some(
-      (widget) =>
-        String(widget.widgetId) === FRED_WIDGET &&
+    return data?.widgets?.some((widget) => {
+      const slug = explorationTemplates.get(String(widget.widgetId));
+      return (
+        !!slug &&
         !!widget.sourceId &&
-        data.templateId === `custom-${widget.sourceId}-fred`,
-    );
+        data.templateId === `custom-${widget.sourceId}-${slug}`
+      );
+    });
   });
   const investigation = personalCopy || replay.active;
   const invalid = monitor === null;
@@ -203,7 +238,7 @@ export default function TabPage() {
         <TabProvider
           key={JSON.stringify([id, currentTab])}
           controlled
-          recordVisit={!investigation && !fredTemplate && !monitor}
+          recordVisit={!investigation && !explorationTemplate && !monitor}
           currentTab={currentTab}
           tabId={id}
           layouts={currentGrid}

@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { projectExploreTable } from "~/components/General/Table/Chart/exploreProjection";
 import type { SpecialistEntry } from "~/components/General/Table/Chart/SpecialistEntry";
 import { Earnings } from "~/components/Widgets/EventsDocuments/Earnings";
 import { releaseIdentity } from "~/components/Widgets/EventsDocuments/releaseIdentity";
@@ -39,8 +40,14 @@ function mount(
   vintage?: string,
   unknownPublication = false,
   replay?: ComponentProps<typeof Earnings>["replay"],
+  missing?: "currency" | "scale" | "unit",
 ) {
   const p = projection(vintage);
+  if (missing && p.receipt.httpStatus === 200) {
+    if (missing === "unit")
+      p.receipt.evidence.metadata.value.fields.eps_actual.unit = null;
+    else p.rows[0].fields.eps_actual[missing] = null;
+  }
   if (unknownPublication && p.receipt.httpStatus === 200) {
     delete p.receipt.evidence.originalRows[0].published_at;
     delete p.receipt.evidence.originalRows[0].release_url;
@@ -66,6 +73,9 @@ it("binds both eligible marks to exact release rows, timing and document", async
   const [props] = entry.mock.lastCall!;
   expect(specialistSelection(props.rows, props.source)?.status).toBe("ready");
   expect(props.rows.map((r) => r.amount)).toEqual(["-2", "-1.50"]);
+  expect(projectExploreTable(props.rows).initialColumns).toHaveLength(3);
+  expect(projectExploreTable(props.rows).initialFamily).toBe("groupedColumn");
+  expect(props.rows.every((row) => row.ref.frequency === undefined)).toBe(true);
   expect(props.rows[1].ref.basis).toContain("2024-07-01T10:00:00Z");
   expect(screen.getByRole("link", { name: /release document/i })).toHaveAttribute(
     "href",
@@ -106,4 +116,18 @@ it("keeps a different saved release from opening this row", async () => {
   mount(undefined, false, { ...source, field: "eps.2024-06-30.1" });
   await screen.findByRole("button", { name: "Explore" });
   expect(entry.mock.lastCall![0].savedTarget).toBe(false);
+});
+
+it.each([
+  "currency",
+  "scale",
+  "unit",
+] as const)("keeps both source rows and withholds a release comparison with missing %s", async (missing) => {
+  mount("2024-07-01T10:00:00Z", false, undefined, missing);
+  await screen.findByRole("button", { name: "Explore" });
+  const { rows } = entry.mock.lastCall![0];
+  const result = projectExploreTable(rows);
+  expect(result.rowData).toHaveLength(2);
+  expect(result.initialColumns).toHaveLength(2);
+  expect(result.openingNotice).toBeTruthy();
 });

@@ -41,7 +41,9 @@ export function projectApplicationChart(
   if (
     inputs.explorationRows &&
     isOrdinaryCapture(state.capture) &&
-    ["line", "scatter", "heatmap"].includes(inputs.family)
+    ["line", "groupedColumn", "groupedBar", "scatter", "heatmap"].includes(
+      inputs.family,
+    )
   ) {
     return projectExploreComparison(
       storage,

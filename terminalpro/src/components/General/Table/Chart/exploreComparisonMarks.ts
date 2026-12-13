@@ -1,4 +1,5 @@
 import type {
+  BarSeriesOption,
   CustomSeriesOption,
   LineSeriesOption,
   ScatterSeriesOption,
@@ -30,7 +31,7 @@ function binding(row: SourceRow | undefined): MarkBinding | null {
 function overlayPoints(
   ready: Extract<ComparisonReady, { kind: "cartesian" }>,
   comparison: Comparison,
-  series: LineSeriesOption,
+  series: LineSeriesOption | BarSeriesOption,
   side: number,
 ) {
   const axis = ready.editor.axes.category.fields.value;
@@ -44,13 +45,14 @@ function overlayPoints(
     const value = row ? Number(row.amount) : null;
     const coord = axis.type === "time" ? Date.parse(date.period) : index;
     const datum = series.data[index];
+    const matches = Array.isArray(datum)
+      ? datum[horizontal ? 0 : 1] === coord && datum[horizontal ? 1 : 0] === value
+      : series.type === "bar" && axis.type === "category" && datum === value;
     if (
       source?.id !== date.period ||
       source.category !== date.period ||
       source.values[String(series.id)] !== value ||
-      !Array.isArray(datum) ||
-      datum[horizontal ? 0 : 1] !== coord ||
-      datum[horizontal ? 1 : 0] !== value
+      !matches
     )
       return;
     points.push(binding(row));

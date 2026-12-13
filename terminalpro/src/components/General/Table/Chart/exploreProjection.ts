@@ -1,5 +1,5 @@
 import type { ColDef } from "ag-grid-community";
-import { seriesKey } from "~/lib/exploration/alignment";
+import { alignSeries, seriesKey } from "~/lib/exploration/alignment";
 import type { SourceRow } from "~/lib/exploration/selection";
 
 const identifiers = [
@@ -18,6 +18,26 @@ const identifiers = [
   ["rowId", "Row ID"],
 ] as const;
 
+function openingChart(rows: readonly SourceRow[], keys: string[]) {
+  const pair = keys.length === 2 ? alignSeries(rows, keys, rows, true) : undefined;
+  const selected = pair?.status === "ready" ? keys : keys.slice(0, 1);
+  const primary = rows.filter((row) => seriesKey(row.ref) === keys[0]);
+  const frequency = primary[0]?.ref.frequency?.toLowerCase();
+  const discrete =
+    (pair?.status === "ready" ? pair.dates.length : primary.length) === 1 ||
+    ["annual", "quarterly", "discrete_quarter", "full_year"].includes(frequency ?? "");
+  return {
+    initialFamily: discrete ? ("groupedColumn" as const) : ("line" as const),
+    initialColumns: ["period", ...selected],
+    openingNotice:
+      pair?.status === "unavailable"
+        ? `Opening with one series. ${pair.reason}`
+        : keys.length > 2
+          ? "Opening with the first measure. Select series in Set Up to compare."
+          : undefined,
+  };
+}
+
 export function projectExploreTable(rows: readonly SourceRow[]) {
   const series = new Map<string, ColDef>();
   const rowData = rows.map((sourceRow) => {
@@ -26,7 +46,7 @@ export function projectExploreTable(rows: readonly SourceRow[]) {
     if (!series.has(key)) {
       series.set(key, {
         colId: key,
-        headerName: [ref.instrument, ref.field, ref.unit].join(" · "),
+        headerName: [ref.instrument, ref.source, ref.field, ref.unit].join(" · "),
         chartDataType: "series",
         type: "numericColumn",
         initialWidth: 155,
@@ -59,6 +79,6 @@ export function projectExploreTable(rows: readonly SourceRow[]) {
       ...metadata,
       { field: "sourceLink", headerName: "Source link" },
     ],
-    initialColumns: ["period", ...Array.from(series.keys()).slice(0, 1)],
+    ...openingChart(rows, [...series.keys()]),
   };
 }

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { projectExploreTable } from "~/components/General/Table/Chart/exploreProjection";
 import { PeerObservations } from "~/components/Widgets/CompanyResearch/PeerObservations";
 import type {
   PeerJob,
@@ -115,6 +116,14 @@ it("binds the dated peer set and keeps local exclusions independent of dashboard
     start: day,
     end: day,
     cutoff,
+  });
+  expect(projectExploreTable(selected().rows)).toMatchObject({
+    initialFamily: "groupedColumn",
+    initialColumns: [
+      "period",
+      expect.stringContaining("MSFT"),
+      expect.stringContaining("META"),
+    ],
   });
   expect(selected().rows[0]).toMatchObject({
     amount: "-2.0100",

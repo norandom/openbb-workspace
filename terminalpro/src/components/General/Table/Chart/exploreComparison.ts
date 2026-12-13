@@ -32,6 +32,7 @@ function compareCapture(
   capture: ChartSnapshot,
   source: readonly SourceRow[],
   setup: SetupSelection,
+  allowSingleRelease: boolean,
 ) {
   if (setup.aggFunc || setup.switchCategorySeries)
     return unavailable(
@@ -50,7 +51,7 @@ function compareCapture(
       return unavailable("A chart observation no longer matches its source.");
     rows.push(row);
   }
-  return alignSeries(rows, setup.seriesIds, source);
+  return alignSeries(rows, setup.seriesIds, source, allowSingleRelease);
 }
 
 function alignedCapture(
@@ -105,9 +106,24 @@ export function projectExploreComparison(
   } catch {
     return project(storage, inputs, state);
   }
-  if (setup.seriesIds.length < 2 && inputs.family === "line")
+  const grouped = inputs.family === "groupedColumn" || inputs.family === "groupedBar";
+  if (setup.seriesIds.length === 1 && (grouped || inputs.family === "line")) {
+    const [key] = setup.seriesIds;
+    const ids = new Set(
+      sources.filter((row) => seriesKey(row.ref) === key).map((row) => row.ref.rowId),
+    );
+    const rows = capture.rows.filter((row) => ids.has(row.id));
+    return project(storage, inputs, { ...state, capture: { ...capture, rows } });
+  }
+  if (
+    grouped &&
+    (setup.categoryId !== "period" ||
+      setup.aggFunc ||
+      setup.switchCategorySeries ||
+      setup.seriesIds.length > 2)
+  )
     return project(storage, inputs, state);
-  const comparison = compareCapture(capture, sources, setup);
+  const comparison = compareCapture(capture, sources, setup, grouped);
   const frame =
     comparison.status === "ready"
       ? { ...state, capture: alignedCapture(capture, comparison, setup.seriesIds) }

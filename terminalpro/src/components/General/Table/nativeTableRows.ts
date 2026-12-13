@@ -2,11 +2,12 @@ import type { GridApi } from "ag-grid-community";
 import type { SourceRow } from "~/lib/exploration/selection";
 import { evidenceLink } from "~/lib/exploration/specialist";
 import type { nativeEdition } from "./nativeEdition";
-export const income = "equity_fundamental_income_fmp_obb";
+
 type Edition = NonNullable<ReturnType<typeof nativeEdition>>;
 type Row = Record<string, unknown>;
 
 export function fieldNames(edition: Edition) {
+  if (edition.kind === "market") return [edition.field];
   if (edition.kind === "income")
     return Object.entries(edition.meta.fields ?? {})
       .filter(([, v]) => v.unit && v.scale)
@@ -36,9 +37,11 @@ function incomeIdentity(
     period: statement.period_end,
     // A requested period never qualifies a flow for alignment or annualization.
     basis:
-      statement.flow_coverage === "unknown"
-        ? `${statement.requested_frequency} requested · flow coverage unknown`
-        : statement.flow_coverage,
+      edition.meta.dataset === "equity/fundamental/balance"
+        ? "Balance at period end"
+        : statement.flow_coverage === "unknown"
+          ? `${statement.requested_frequency} requested · flow coverage unknown`
+          : statement.flow_coverage,
     ...(statement.flow_coverage === "unknown"
       ? {}
       : { frequency: statement.flow_coverage }),
@@ -46,6 +49,35 @@ function incomeIdentity(
     currency: typeof currency === "string" ? currency : null,
     scale: String(meta.scale),
     ordinal: statement.source_ordinal,
+  };
+}
+
+function marketIdentity(
+  edition: Extract<Edition, { kind: "market" }>,
+  row: Row,
+  i: number,
+  field: string,
+) {
+  const meta = edition.meta.fields[field];
+  if (
+    field !== edition.field ||
+    !meta?.unit ||
+    !meta.scale ||
+    typeof row.date !== "string"
+  )
+    return;
+  const currency = meta.currency_field ? row[meta.currency_field] : meta.currency;
+  if (meta.currency_field && typeof currency !== "string") return;
+  return {
+    instrument: edition.symbol,
+    dataset: edition.meta.dataset,
+    period: row.date,
+    basis: [meta.definition, ...(!currency ? ["currency unknown"] : [])].join(" · "),
+    ...(meta.effective_frequency ? { frequency: meta.effective_frequency } : {}),
+    unit: meta.unit,
+    currency: typeof currency === "string" ? currency : null,
+    scale: String(meta.scale),
+    ordinal: i,
   };
 }
 
@@ -96,7 +128,9 @@ export function sourceRow(
   const identity =
     edition.kind === "income"
       ? incomeIdentity(edition, row, i, field)
-      : galleryIdentity(edition, row, i, field);
+      : edition.kind === "market"
+        ? marketIdentity(edition, row, i, field)
+        : galleryIdentity(edition, row, i, field);
   if (!identity) return;
   const { ordinal, period, ...attrs } = identity;
   if (!period) return;

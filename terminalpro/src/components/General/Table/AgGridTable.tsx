@@ -1,6 +1,5 @@
 import {
   fieldNames,
-  income,
   incompatible,
   selectNative,
   sourceRow,
@@ -39,7 +38,7 @@ import {
 } from "./hooks";
 import type { AgGridEvents } from "./hooks/types";
 import { PeriodParams, useWidgetParamsPositions } from "./NavBar/QueryParams";
-import { nativeEdition } from "./nativeEdition";
+import { nativeChart, nativeEdition, priceDestination } from "./nativeEdition";
 import TableSettings from "./SubMenus/TableSettings";
 import {
   captureTableReturn,
@@ -65,7 +64,7 @@ export default function AgGridTable() {
 
   const fred = String(widget.widgetId) === FRED_WIDGET;
   const native =
-    String(widget.widgetId) === income ||
+    !!nativeChart(String(widget.widgetId)) ||
     Object.hasOwn(galleryDatasets, String(widget.widgetId));
   const pane = useRef<HTMLDivElement>(null);
   const decimalDigits = useShallowThemeStore((s) => s.decimalDigits);
@@ -286,18 +285,7 @@ export default function AgGridTable() {
 }
 
 function LiveDestination({ symbol }: { symbol: string }) {
-  const href = useAppStore((s) => {
-    for (const [id, item] of Object.entries(s.items ?? {})) {
-      const target = item.data?.widgets?.find(
-        (w) =>
-          !w.disabled &&
-          String(w.widgetId) === "equity_price_historical_fmp_obb" &&
-          w.storage?.params?.symbol === symbol,
-      );
-      if (target)
-        return `/app/${encodeURIComponent(id)}?tab=${encodeURIComponent(target.innerTab ?? "")}`;
-    }
-  });
+  const href = useAppStore((s) => priceDestination(s.items, symbol));
   return href ? (
     <a href={href} target="_blank" rel="noreferrer">
       Start live investigation · {symbol}
@@ -329,13 +317,11 @@ export function NativeActions({
   const edition = evidence && nativeEdition(widget, evidence);
   const fields = edition ? fieldNames(edition) : [];
   const focused = api?.getFocusedCell()?.column.getColId();
+  const chart = nativeChart(widget);
+  const preferred = chart?.[2];
   const field =
     saved?.field ??
-    (focused && fields.includes(focused)
-      ? focused
-      : fields.includes("revenue")
-        ? "revenue"
-        : fields[0]);
+    (focused && fields.includes(focused) ? focused : preferred ? preferred : fields[0]);
   const original = evidence?.originalRows ?? [];
   const indices = saved
     ? original.map((_, i) => i)
@@ -346,8 +332,7 @@ export function NativeActions({
     edition && field && fields.includes(field)
       ? indices.map((i) => sourceRow(edition, original[i], i, field))
       : [];
-  const label =
-    widget === income ? "Starter income statement" : "Fixed historical gallery";
+  const label = chart?.[1] ?? "Fixed historical gallery";
   if (!edition || !rows.length || rows.some((row) => !row))
     return (
       <span role="status">{label} · Explore unavailable for these observations</span>
@@ -374,8 +359,8 @@ export function NativeActions({
     field,
     start: dates[0],
     end: dates[dates.length - 1],
-    cutoff: edition.kind === "income" ? edition.revision : edition.meta.observationEnd,
-    edition: edition.kind === "income" ? "live" : "historical",
+    cutoff: edition.kind !== "gallery" ? edition.revision : edition.meta.observationEnd,
+    edition: edition.kind !== "gallery" ? "live" : "historical",
   };
   return (
     <div className="qopenbb-fred-selection">

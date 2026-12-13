@@ -194,7 +194,10 @@ function releaseRows(
   return measures[measure].fields.flatMap((field, index) => {
     const { mark, unit, currency, scale } = row.fields[field];
     if (!mark || (index === 1 && !identity.estimateEligible)) return [];
-    const scope = release.projection.receipt.scope;
+    const { receipt } = release.projection;
+    const { scope } = receipt;
+    const declaredUnit =
+      receipt.httpStatus === 200 && receipt.evidence.metadata.value.fields[field]?.unit;
     const basis = [labels[field], `published ${identity.publishedAt ?? "unknown"}`];
     if (index === 1) basis.push(`estimate vintage ${identity.estimateVintage}`);
     if (scale === null) basis.push("unscaled source figure · provider scale unknown");
@@ -205,7 +208,16 @@ function releaseRows(
       field,
       period: row.reportDate,
       basis: basis.join(" · "),
-      unit,
+      unit: declaredUnit || "unknown",
+      ...(identity.estimateEligible &&
+      declaredUnit === (measure === "eps" ? "currency_per_share" : "currency") &&
+      declaredUnit === unit &&
+      currency &&
+      /^[A-Z]{3}$/.test(currency) &&
+      scale &&
+      scale > 0
+        ? { releaseId: identity.id }
+        : {}),
       currency,
       scale: String(scale ?? 1),
       revision: identity.revision,

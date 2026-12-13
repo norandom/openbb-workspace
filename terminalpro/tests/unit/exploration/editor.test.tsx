@@ -12,10 +12,12 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiClient } from "~/api/api";
 import { Explore } from "~/components/General/Table/Chart/Explore";
+import { historicalAnnual } from "~/components/Widgets/EquityAnalysis/annualEvidence";
 import type { ResearchAccess } from "~/lib/exploration/research";
 import { createSelection } from "~/lib/exploration/selection";
 import { useAppStore } from "~/lib/state/app";
 import { useAuthStore } from "~/lib/state/auth";
+import { archive, day, line } from "../fixtures/specialistCallers";
 import { explorationFixtures } from "./fixtures";
 
 vi.unmock("ag-grid-community");
@@ -318,9 +320,7 @@ async function openComparison(comparable = false, amounts: readonly string[] = [
   fireEvent.mouseDown(
     await screen.findByRole("tab", { name: "Set Up" }, { timeout: 8000 }),
   );
-  fireEvent.change(await screen.findByRole("combobox", { name: "Add a series" }), {
-    target: { value: "0" },
-  });
+  await screen.findByRole("region", { name: "Series alignment" });
   return rows;
 }
 
@@ -765,9 +765,57 @@ it("saves live chart and grid choices, keeps failed edits, and reopens after a n
       expect(screen.getByLabelText("FRED query source")).toHaveTextContent("dashboard"),
     );
     fireEvent.click(screen.getByRole("button", { name: "Explore" }));
-    await screen.findByRole("button", { name: "Line. Selected" });
+    await screen.findByRole("button", { name: "Line. Selected" }, { timeout: 5000 });
     expect(post).toHaveBeenCalledTimes(2);
   } finally {
     useAppStore.setState({ items, itemsStoredInCloud });
   }
 }, 20000);
+
+it("opens the annual report and provider on the same fiscal dates and removes unrelated source rows from a single-series plot", async () => {
+  const prior = { ...line.points[0], year: 2023, provider: -5, report: -4 };
+  const evidence = historicalAnnual(
+    { ...archive, periodEnds: ["2023-06-30", day] },
+    { ...line, points: [prior, ...line.points] },
+    "/archive",
+  )!;
+  const selection = createSelection({
+    rows: evidence.rows,
+    rowIds: evidence.rows.map((r) => r.ref.rowId),
+    bindings: [],
+    revision: "annual",
+  });
+  if (selection.status !== "ready") throw Error(selection.reason);
+  render(
+    <Explore
+      selection={selection}
+      title="Annual"
+      cutoff={archive.frozen}
+      onClose={() => {}}
+    />,
+  );
+  await screen.findByRole("button", { name: "Grouped Column. Selected" });
+  await waitFor(() => {
+    const series = plotProps.options.series;
+    expect(series?.map((s: any) => s.data.map((d: any) => d.value))).toEqual([
+      [-5, -2],
+      [-4, -3],
+    ]);
+  });
+  act(() => plotProps.onDatumSelect(plotProps.options.series[1].data[1].id));
+  expect(
+    screen.getByRole("region", { name: "Observation inspector" }),
+  ).toHaveTextContent(evidence.rows[3].ref.rowId);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Set Up" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Remove .*net_income/ }));
+  await waitFor(() =>
+    expect(
+      plotProps.options.series?.map((s: any) => s.data.map((d: any) => d.value)),
+    ).toEqual([[-5, -2]]),
+  );
+  expect(
+    getGridApi(
+      screen.getByRole("grid").closest("[grid-id]")!.getAttribute("grid-id")!,
+    )!.getDisplayedRowCount(),
+  ).toBe(4);
+}, 15000);

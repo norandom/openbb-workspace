@@ -62,6 +62,10 @@ const specialist = z.strictObject({
     "company_research",
     "events_documents_story",
     "equity_fundamental_income_fmp_obb",
+    "equity_fundamental_balance_fmp_obb",
+    "equity_fundamental_cash_fmp_obb",
+    "equity_price_historical_fmp_obb",
+    "equity_historical_market_cap_fmp_obb",
     ...galleryWidgets,
   ]),
   symbol,
@@ -75,6 +79,7 @@ export type SpecialistSource = z.infer<typeof specialist>;
 function permittedSource(s: SpecialistSource) {
   if (s.widget.startsWith("qopenbb_gallery_") && s.edition !== "historical")
     return false;
+  if (s.widget.startsWith("equity_") && s.edition !== "live") return false;
   return (
     !s.peers ||
     (s.widget === "company_research" && new Set(s.peers).size === s.peers.length)
