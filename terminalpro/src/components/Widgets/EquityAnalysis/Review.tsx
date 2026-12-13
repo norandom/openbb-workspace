@@ -1,14 +1,29 @@
 import { Fragment, useId, useState } from "react";
+import { type AnnualEvidence, historicalAnnual } from "./annualEvidence";
 import Chart from "./Chart";
 import { Ledgers, Verification } from "./Verification";
 import "./review.css";
-import type { Annual, DisplayLine as SourceLine, DisplayPoint, Snapshot } from "./snapshot";
+import type {
+  Annual,
+  DisplayPoint,
+  Snapshot,
+  DisplayLine as SourceLine,
+} from "./snapshot";
 import "./workspace.css";
 
 import { amount, Citation, ScalePicker } from "./Values";
+
 type DisplayLine = Omit<SourceLine, "points"> & { points: DisplayPoint[] };
 
-function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
+function Inspector({
+  line,
+  unit,
+  evidence,
+}: {
+  line: DisplayLine;
+  unit: string;
+  evidence?: AnnualEvidence;
+}) {
   const last = line.points.findLastIndex((p) => p.delta !== 0);
   const [index, setIndex] = useState(last < 0 ? 2 : last);
   const p = line.points[index];
@@ -22,7 +37,15 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
             <i /> FMP <i /> Issuer report · {unit}
           </small>
         </h2>
-        <Chart points={line.points.map(p=>({year:p.year,provider:p.provider ?? null, report:p.report ?? null}))} unit={unit} />
+        <Chart
+          evidence={evidence}
+          points={line.points.map((p) => ({
+            year: p.year,
+            provider: p.provider ?? null,
+            report: p.report ?? null,
+          }))}
+          unit={unit}
+        />
       </article>
       <aside>
         <h2>
@@ -46,9 +69,7 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
           <div className="equation" aria-live="polite">
             {p.delta === null ? (
               <strong>
-                {p.provider === null
-                  ? "FMP value missing"
-                  : "Report value missing"}
+                {p.provider === null ? "FMP value missing" : "Report value missing"}
               </strong>
             ) : (
               <>
@@ -70,7 +91,7 @@ function Inspector({ line, unit }: { line: DisplayLine; unit: string }) {
                     rel="noopener noreferrer"
                   >
                     FY{point.year}
-                    {point.page ? " p." + point.page : " report"} ↗
+                    {point.page ? ` p.${point.page}` : " report"} ↗
                   </a>
                 ) : (
                   <span key={point.year}>FY{point.year} unavailable</span>
@@ -97,11 +118,11 @@ function Matrix({ lines, selected, select, unit }: Selection) {
   return (
     <section>
       <h2>
-        <b>03</b>Statement comparison{" "}
-        <small>Select a row to update the chart</small>
+        <b>03</b>Statement comparison <small>Select a row to update the chart</small>
       </h2>
       <div
         className="scroll"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users can move through the annual observations matrix.
         tabIndex={0}
         role="region"
         onKeyDown={(event) => {
@@ -191,17 +212,24 @@ type Props = {
   data: Snapshot | Annual;
   onSwitch?: (symbol: string) => void;
   method?: string;
+  archiveUrl?: string;
+  initialField?: string;
 };
 
-function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props & {
+function ReviewHeader({
+  data,
+  onSwitch,
+  method,
+  unit,
+  billions,
+  change,
+}: Props & {
   unit: string;
   billions: boolean;
   change: (value: boolean) => void;
 }) {
   const view = "symbol" in data ? data : null;
-  const points = data.lines.flatMap((line) =>
-    line.points.map((point) => point.delta),
-  );
+  const points = data.lines.flatMap((line) => line.points.map((point) => point.delta));
   const years = data.lines[0].points.map((point) => point.year);
   return (
     <>
@@ -225,8 +253,8 @@ function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props 
         )}
         {view?.name ?? "SAP SE"}
         <small>
-          {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"}{" "}
-          &nbsp; / &nbsp; {unit}
+          {view?.exchange ?? "XETRA"} &nbsp; / &nbsp; {view?.standard ?? "IFRS"} &nbsp;
+          / &nbsp; {unit}
         </small>
         {method && (
           <a href={method} target="_blank" rel="noopener noreferrer">
@@ -235,7 +263,7 @@ function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props 
         )}
         <span className="stamp">
           {data.close
-            ? "Retrospective close · " + date(data.close)
+            ? `Retrospective close · ${date(data.close)}`
             : "Close unavailable"}
         </span>
       </header>
@@ -244,22 +272,22 @@ function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props 
         <ScalePicker billions={billions} change={change} />
         <span>
           FY{years[0]} to FY{years[2]}
-          {view && " · year end " + date(view.periodEnds[2]).slice(0, 6)}
+          {view && ` · year end ${date(view.periodEnds[2]).slice(0, 6)}`}
         </span>
         <span className="status">
           {[
             ...new Set(
               data.runs.map(
-                (r) => (r.output === "fcf" ? "FCF" : "Yield") + " " + r.status,
+                (r) => `${r.output === "fcf" ? "FCF" : "Yield"} ${r.status}`,
               ),
             ),
           ].join(" · ")}
         </span>
         <span>
-          {points.filter((delta) => delta !== null && delta !== 0).length}{" "}
-          differences / {points.filter((d) => d !== null).length} checks
+          {points.filter((delta) => delta !== null && delta !== 0).length} differences /{" "}
+          {points.filter((d) => d !== null).length} checks
           {points.includes(null) &&
-            " · " + points.filter((d) => d === null).length + " missing"}
+            ` · ${points.filter((d) => d === null).length} missing`}
         </span>
       </div>
     </>
@@ -268,36 +296,56 @@ function ReviewHeader({ data, onSwitch, method, unit, billions, change }: Props 
 
 export function Review(props: Props) {
   const { data } = props;
-  const [id, select] = useState(data.lines[0].id);
+  const [id, select] = useState(props.initialField ?? data.lines[0].id);
   const [billions, change] = useState(false);
   const unit = data.unit.slice(0, 3) + (billions ? " billion" : " million");
   // Scale signed residuals independently of rounded chart labels.
-  const scale = (value: number | null) => value === null ? null : value / 1000;
-  const lines = !billions ? data.lines : data.lines.map(line => ({
-    ...line,
-    points: line.points.map(p => "url" in p
-      ? { ...p, provider: scale(p.provider), report: scale(p.report), delta: scale(p.delta) }
-      : { ...p, provider: p.provider / 1000, report: p.report / 1000, delta: p.delta / 1000 }),
-  }));
-  const selected = lines.find(line => line.id === id) ?? lines[0];
+  const scale = (value: number | null) => (value === null ? null : value / 1000);
+  const lines = !billions
+    ? data.lines
+    : data.lines.map((line) => ({
+        ...line,
+        points: line.points.map((p) =>
+          "url" in p
+            ? {
+                ...p,
+                provider: scale(p.provider),
+                report: scale(p.report),
+                delta: scale(p.delta),
+              }
+            : {
+                ...p,
+                provider: p.provider / 1000,
+                report: p.report / 1000,
+                delta: p.delta / 1000,
+              },
+        ),
+      }));
+  const selected = lines.find((line) => line.id === id) ?? lines[0];
   return (
     <div className="sap-review">
       <main>
         <ReviewHeader {...props} unit={unit} billions={billions} change={change} />
-        <Inspector key={selected.id} line={selected} unit={unit} />
-        <Matrix
-          lines={lines}
+        <Inspector
+          key={selected.id}
+          line={selected}
           unit={unit}
-          selected={selected}
-          select={select}
+          evidence={historicalAnnual(
+            data,
+            data.lines.find((line) => line.id === selected.id) ?? data.lines[0],
+            props.archiveUrl,
+          )}
         />
+        <Matrix lines={lines} unit={unit} selected={selected} select={select} />
         <div className="foot">
           Δ = FMP less issuer report · Signed amounts in {unit} ·
           {"checks" in data
             ? " Open and close refer to fiscal year balances"
             : " Published totals for comparison only · See the guide for source editions"}
         </div>
-        {"checks" in data && <Ledgers checks={data.checks} billions={billions} unit={unit} />}
+        {"checks" in data && (
+          <Ledgers checks={data.checks} billions={billions} unit={unit} />
+        )}
         <Verification
           unit={unit}
           data={data}

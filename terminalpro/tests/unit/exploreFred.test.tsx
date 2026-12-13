@@ -114,6 +114,7 @@ function Harness({ supplied = evidence } = {}) {
           { field: "DFII10" },
           { field: "PCE" },
         ]}
+        animateRows={false}
         rowSelection={{ mode: "multiRow" }}
         onGridReady={(event) => {
           runtime.gridRef.current = { api: event.api };

@@ -2,23 +2,31 @@ import { useEffect, useState } from "react";
 import DraggableCard from "~/components/DraggableCard";
 import { useWidgetContext } from "~/components/Widget.context";
 import { useJsonData } from "~/lib/api";
+import type { SpecialistSource } from "~/lib/exploration/recipe";
 import { useShallowBackendConnectorStore } from "~/lib/state/backendConnector";
 import { createWidgetEndpoint } from "~/lib/utils/widgetParams";
 import { ListingSearch } from "./ListingSearch";
 import { LiveReview } from "./LiveReview";
 import { Review } from "./Review";
+import { SpecialistReplay } from "./SpecialistReplay";
 import { decode, decodeRelease, type Release, type Snapshot } from "./snapshot";
 
-function Verified({ data, url }: { data: unknown; url: string }) {
+function Verified({
+  data,
+  url,
+  replay,
+}: {
+  data: unknown;
+  url: string;
+  replay?: SpecialistSource;
+}) {
   const [state, setState] = useState<{
     raw: unknown;
     result?: Snapshot | Release;
   }>();
   useEffect(() => {
     let active = true;
-    const load = url.split("/").pop()?.startsWith("review-")
-      ? decodeRelease
-      : decode;
+    const load = url.split("/").pop()?.startsWith("review-") ? decodeRelease : decode;
     load(data, url).then(
       (result) => {
         if (active) setState({ raw: data, result });
@@ -36,26 +44,37 @@ function Verified({ data, url }: { data: unknown; url: string }) {
   if (!state.result)
     return (
       <p role="alert">
-        Incomplete or inconsistent annual evidence. Refresh the verified
-        snapshot.
+        Incomplete or inconsistent annual evidence. Refresh the verified snapshot.
       </p>
     );
   if ("reviews" in state.result)
-    return <Portfolio release={state.result} url={url} />;
-  return <Review data={state.result} key={state.result.digest} />;
+    return <Portfolio replay={replay} release={state.result} url={url} />;
+  return <Review archiveUrl={url} data={state.result} key={state.result.digest} />;
 }
 
 export default function AnnualReview() {
+  return (
+    <SpecialistReplay widget="issuer_annual_review">
+      {(replay) => <AnnualView key={JSON.stringify(replay)} replay={replay} />}
+    </SpecialistReplay>
+  );
+}
+
+function AnnualView({ replay }: { replay?: SpecialistSource }) {
   const { widget, updateWidget, isShared, isPreview } = useWidgetContext();
-  const saved = widget.storage?.params?.liveListing;
+  const saved = replay
+    ? replay.edition === "live"
+      ? replay.symbol
+      : ""
+    : widget.storage?.params?.liveListing;
   const [choice, setChoice] = useState({
     symbol: typeof saved === "string" ? saved : "",
     generation: 0,
   });
   function choose(symbol = "") {
     setChoice((prev) => ({ symbol, generation: prev.generation + 1 }));
-    if (!isShared && !isPreview)
-      updateWidget(
+    if (!replay && !isShared && !isPreview)
+      updateWidget?.(
         (current) => ({
           ...current,
           storage: {
@@ -83,18 +102,12 @@ export default function AnnualReview() {
   const query = useJsonData<unknown>(
     {
       url,
-      endpointHeaders: endpoint.headers,
-      params: endpoint.query ?? {},
-      queryKey: [
-        "sap-annual",
-        widget.id,
-        widget.sourceId,
-        url,
-        widget.refreshQuery,
-      ],
+      endpointHeaders: endpoint?.headers,
+      params: endpoint?.query ?? {},
+      queryKey: ["sap-annual", widget.id, widget.sourceId, url, widget.refreshQuery],
     },
     {
-      enabled: !live && !searchOnly,
+      enabled: !!endpoint && !live && !searchOnly,
       refetchInterval: false,
       retry: false,
       placeholderData: undefined,
@@ -119,6 +132,7 @@ export default function AnnualReview() {
             key={base.href + choice.generation + choice.symbol}
             base={base.href}
             symbol={choice.symbol}
+            initialField={replay?.field}
             method={new URL("method/live-cash-flow", base).href}
           />
         ) : searchOnly ? (
@@ -132,29 +146,37 @@ export default function AnnualReview() {
         ) : query.isFetching || query.isPending ? (
           <p role="status">Loading annual evidence…</p>
         ) : (
-          <Verified key={url} data={query.data} url={url} />
+          <Verified replay={replay} key={url} data={query.data} url={url} />
         )}
       </div>
     </DraggableCard>
   );
 }
 
-function Portfolio({ release, url }: { release: Release; url: string }) {
+function Portfolio({
+  release,
+  url,
+  replay,
+}: {
+  release: Release;
+  url: string;
+  replay?: SpecialistSource;
+}) {
   const { widget, updateWidget, isShared, isPreview } = useWidgetContext();
-  const saved = widget.storage?.params?.reviewSymbol;
+  const saved = replay?.symbol ?? widget.storage?.params?.reviewSymbol;
   const [local, setLocal] = useState<string>();
   const symbol = local ?? (typeof saved === "string" ? saved : "SAP.DE");
   const [sap, meta, microsoft] = release.reviews;
   const view = [sap, meta, microsoft].find((item) => item.symbol === symbol);
   const base = new URL(url, window.location.origin);
   const hash = base.pathname.split("/").pop()?.slice(7, -5);
-  const method = new URL("method/" + hash + ".html", base);
+  const method = new URL(`method/${hash}.html`, base);
   if (!view || method.origin !== window.location.origin)
     return <p role="alert">Review identity unavailable.</p>;
   function onSwitch(next: string) {
     setLocal(next);
-    if (isShared || isPreview) return;
-    updateWidget(
+    if (isShared || isPreview || replay) return;
+    updateWidget?.(
       (current) => ({
         ...current,
         storage: {
@@ -167,7 +189,9 @@ function Portfolio({ release, url }: { release: Release; url: string }) {
   }
   return (
     <Review
+      initialField={replay?.field}
       key={view.digest}
+      archiveUrl={url}
       data={view}
       onSwitch={onSwitch}
       method={method.href}

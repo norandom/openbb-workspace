@@ -8,9 +8,12 @@ import {
   researchListingKey,
 } from "~/lib/companyResearch/config";
 import { useEvidenceLifecycle } from "~/lib/companyResearch/useEvidenceLifecycle";
+import type { SpecialistSource } from "~/lib/exploration/recipe";
 import type { CompanyRequestContext } from "../../General/Table/NavBar/companySelection.contract";
 
 export type PeerObservationsProps = {
+  replay?: SpecialistSource;
+  origin?: { symbol: string; sourceKey: string };
   config: CompanyResearchConfig;
   source: CompanyRequestContext | null;
 };

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { type AnnualEvidence, liveAnnual } from "./annualEvidence";
 import Chart from "./Chart";
 import { cashCheck, type Live, type LiveLine, validateLive } from "./live";
 import { amount, ScalePicker } from "./Values";
@@ -8,9 +9,16 @@ type Props = {
   symbol: string;
   method: string;
   expectedExchange?: string;
+  initialField?: string;
 };
 
-export function LiveReview({ base, symbol, method, expectedExchange }: Props) {
+export function LiveReview({
+  base,
+  symbol,
+  method,
+  expectedExchange,
+  initialField,
+}: Props) {
   const [data, setData] = useState<{ view: Live; revision: string }>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -56,13 +64,23 @@ export function LiveReview({ base, symbol, method, expectedExchange }: Props) {
   return (
     <AnnualStatements
       view={data.view}
+      revision={data.revision}
+      initialField={initialField}
       base={base}
       method={`${method}?revision=${data.revision}`}
     />
   );
 }
 
-function StatementPlot({ line, billions }: { line: LiveLine; billions: boolean }) {
+function StatementPlot({
+  line,
+  billions,
+  evidence,
+}: {
+  line: LiveLine;
+  billions: boolean;
+  evidence?: AnnualEvidence;
+}) {
   const reported = line.points.filter((p) => p.exact !== null);
   const currencies = new Set(reported.map((p) => p.currency));
   if (currencies.size !== 1 || !reported[0]?.currency)
@@ -86,7 +104,7 @@ function StatementPlot({ line, billions }: { line: LiveLine; billions: boolean }
         {line.label}
         <small>FMP · {unit}</small>
       </h2>
-      <Chart points={points} unit={unit} single />
+      <Chart evidence={evidence} points={points} unit={unit} single />
     </>
   );
 }
@@ -107,15 +125,20 @@ function rawAmount(value: string) {
 
 function AnnualStatements({
   view,
+  revision,
+  initialField,
   base,
   method,
 }: {
   view: Live;
+  revision: string;
+  initialField?: string;
   base: string;
   method: string;
 }) {
   const [selected, select] = useState(
-    view.lines.find((l) => l.id === "free_cash_flow") ?? view.lines[0],
+    view.lines.find((l) => l.id === (initialField ?? "free_cash_flow")) ??
+      view.lines[0],
   );
   const [index, year] = useState(view.periodEnds.length - 1);
   const [billions, change] = useState(false);
@@ -151,7 +174,11 @@ function AnnualStatements({
         </div>
         <section className="pair">
           <article>
-            <StatementPlot line={selected} billions={billions} />
+            <StatementPlot
+              evidence={liveAnnual(view, selected, revision)}
+              line={selected}
+              billions={billions}
+            />
           </article>
           <aside>
             <h2>

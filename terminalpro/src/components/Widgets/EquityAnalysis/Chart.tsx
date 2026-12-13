@@ -1,5 +1,7 @@
 import { Fragment } from "react";
 
+import type { AnnualEvidence } from "./annualEvidence";
+
 type Point = {
   year: number;
   label?: string;
@@ -19,6 +21,7 @@ export default function Chart({
   unit,
   single,
 }: {
+  evidence?: AnnualEvidence;
   points: Point[];
   unit: string;
   single?: boolean;
@@ -50,10 +53,7 @@ export default function Chart({
         const y = zero - value * scale;
         return (
           <Fragment key={value}>
-            <path
-              className={value ? "plot-grid" : "plot-axis"}
-              d={`M66 ${y}H668`}
-            />
+            <path className={value ? "plot-grid" : "plot-axis"} d={`M66 ${y}H668`} />
             <text x="58" y={y + 4} textAnchor="end">
               {formatAmount(value)}
             </text>
@@ -70,7 +70,7 @@ export default function Chart({
         return (
           <Fragment key={points[index].label ?? year}>
             <text x={x} y="201" textAnchor="middle">
-              {points[index].label ?? "FY" + year}
+              {points[index].label ?? `FY${year}`}
             </text>
             {bars.map(({ kind, value, x }) => {
               if (value === null) return null;

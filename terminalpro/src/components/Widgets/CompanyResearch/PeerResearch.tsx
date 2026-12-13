@@ -12,10 +12,14 @@ import {
   companyResearchConfigSchema,
   decodeResearchConfig,
 } from "~/lib/companyResearch/config";
+import { useShallowAppStore } from "~/lib/state/app";
 import { type Source, useBackendConnectorStore } from "~/lib/state/backendConnector";
+import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
 import { createURLString, createWidgetEndpoint } from "~/lib/utils/widgetParams";
+import { SpecialistReplay } from "../EquityAnalysis/SpecialistReplay";
 import { PeerEditor } from "./PeerEditor";
 import { PeerObservations } from "./PeerObservations";
+import { peerOrigin } from "./peerOrigin";
 
 function researchSource(source: Source | undefined): CompanyRequestContext | null {
   if (!source) return null;
@@ -99,7 +103,17 @@ function ResearchControls({ config, onChange }: ControlsProps) {
 }
 
 export default function PeerResearch() {
-  const { widget, updateWidget } = useWidgetContext();
+  const { widget, updateWidget, activeDashboardId, isShared } = useWidgetContext();
+  const local = useShallowAppStore((s) =>
+    isShared || !activeDashboardId
+      ? undefined
+      : s.getTabById(activeDashboardId)?.data?.groups,
+  );
+  const shared = useShallowSharedAppStore((s) =>
+    isShared && activeDashboardId
+      ? s.getDashboardById(activeDashboardId)?.data?.groups
+      : undefined,
+  );
   const connector = useBackendConnectorStore((state) =>
     state.apiSources.find((source) => source.id === widget.sourceId),
   );
@@ -129,7 +143,16 @@ export default function PeerResearch() {
           <>
             <ResearchControls config={resolution.config} onChange={save} />
             <PeerEditor config={resolution.config} source={source} onChange={save} />
-            <PeerObservations config={resolution.config} source={source} />
+            <SpecialistReplay widget="company_research">
+              {(replay) => (
+                <PeerObservations
+                  replay={replay}
+                  origin={peerOrigin(isShared ? shared : local, source)}
+                  config={resolution.config}
+                  source={source}
+                />
+              )}
+            </SpecialistReplay>
           </>
         )}
       </div>
