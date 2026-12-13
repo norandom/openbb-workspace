@@ -188,6 +188,10 @@ function sameRow(left: SourceRow, right: SourceRow | undefined): boolean {
   );
 }
 
+function isRejected(proof: VerifiedDerivation | null | Rejection): proof is Rejection {
+  return proof !== null && "status" in proof;
+}
+
 function resolveMark(
   revision: string,
   binding: MarkBinding,
@@ -206,7 +210,7 @@ function resolveMark(
     return rejected("invalid-binding");
   }
   const derivation = resolveDerivation(binding, rows, evidence);
-  if (derivation && "status" in derivation) return derivation;
+  if (isRejected(derivation)) return derivation;
   const [first, ...rest] = rows;
   const refs = Object.freeze([first.ref, ...rest.map(({ ref }) => ref)] as const);
   const accepted = Object.freeze({
