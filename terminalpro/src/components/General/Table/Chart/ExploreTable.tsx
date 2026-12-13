@@ -1,15 +1,23 @@
 import type { GetRowIdParams } from "ag-grid-community";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WidgetT } from "~/components/types";
 import { useWidgetContext, WidgetContext } from "~/components/Widget.context";
 import { WidgetTransactionContext } from "~/components/WidgetTransaction.context";
 import { useWidgetUpdates } from "~/components/widgetSync/useWidgetUpdates";
 import type { SelectionView } from "~/lib/exploration/selection";
-import { AgGridProvider, Table } from "../hooks/useTableContext";
+import { AgGridProvider, Table, useAgGridContext } from "../hooks/useTableContext";
 import { ChartViewElement } from "./AgChartView";
+import { ExploreInspector } from "./ExploreInspector";
+import { ExploreLinkContext, useExploreLinks } from "./ExploreLinks";
 import { projectExploreTable } from "./exploreProjection";
 
 const tableProps = {
+  rowSelection: {
+    mode: "multiRow",
+    checkboxes: false,
+    headerCheckbox: false,
+    enableClickSelection: false,
+  } as const,
   suppressCsvExport: true,
   suppressExcelExport: true,
   getRowId: ({ data }: GetRowIdParams) => data.rowId,
@@ -79,6 +87,23 @@ function useExploreWidget(initialColumns: string[]) {
 }
 
 export function ExploreTable({ selection }: { selection: SelectionView }) {
+  const [reset, setReset] = useState(0);
+  return (
+    <ExploreSession
+      key={JSON.stringify([selection.revision, reset])}
+      selection={selection}
+      onReset={() => setReset((n) => n + 1)}
+    />
+  );
+}
+
+function ExploreSession({
+  selection,
+  onReset,
+}: {
+  selection: SelectionView;
+  onReset: () => void;
+}) {
   const { rowData, columnDefs, initialColumns } = useMemo(
     () => projectExploreTable(selection.rows),
     [selection.rows],
@@ -88,28 +113,79 @@ export function ExploreTable({ selection }: { selection: SelectionView }) {
     <WidgetContext.Provider value={context}>
       <WidgetTransactionContext.Provider value={transactions}>
         <Table>
-          <EditorOpener />
-          <div className="qopenbb-explore-panes grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[5fr_3fr]">
-            <section aria-label="Chart" className="min-w-0 min-h-80">
-              <ChartViewElement />
-            </section>
-            <section
-              aria-label="Source observations"
-              className="flex min-w-0 min-h-64 flex-col"
-            >
-              <h3>Source observations</h3>
-              <div className="min-h-0 flex-1">
-                <AgGridProvider
-                  rowData={rowData}
-                  columnDefs={columnDefs}
-                  {...tableProps}
-                  defaultColDef={defaultColDef}
-                />
-              </div>
-            </section>
-          </div>
+          <ExplorePanes
+            selection={selection}
+            onReset={onReset}
+            rowData={rowData}
+            columnDefs={columnDefs}
+          />
         </Table>
       </WidgetTransactionContext.Provider>
     </WidgetContext.Provider>
+  );
+}
+
+function ExplorePanes({
+  selection,
+  onReset,
+  rowData,
+  columnDefs,
+}: {
+  selection: SelectionView;
+  onReset: () => void;
+} & Pick<ReturnType<typeof projectExploreTable>, "rowData" | "columnDefs">) {
+  const links = useExploreLinks(selection);
+  const { gridRef, gridState } = useAgGridContext();
+  useLayoutEffect(() => {
+    const api = gridRef.current?.api;
+    if (!api || api.isDestroyed() || !gridState?.gridReady) return;
+    api.deselectAll();
+    const nodes = links.inspection?.rows.flatMap((row) => {
+      const node = api.getRowNode(row.ref.rowId);
+      return node ? [node] : [];
+    });
+    if (nodes?.length) api.setNodesSelected({ nodes, newValue: true });
+  }, [links.inspection, gridRef, gridState?.gridReady]);
+  return (
+    <ExploreLinkContext.Provider value={links}>
+      <EditorOpener />
+      <div className="flex items-center gap-3">
+        <span role="status">
+          {links.view.included} included · {selection.excluded + links.view.excluded}{" "}
+          excluded
+        </span>
+        <button type="button" onClick={onReset}>
+          Reset analysis
+        </button>
+        {links.excluded && (
+          <span role="status">The inspected observation was excluded.</span>
+        )}
+      </div>
+      <div className="qopenbb-explore-panes grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[5fr_3fr]">
+        <section aria-label="Chart" className="min-w-0 min-h-80">
+          <ChartViewElement />
+        </section>
+        <section
+          aria-label="Source observations"
+          className="flex min-w-0 min-h-64 flex-col"
+        >
+          <h3>Source observations</h3>
+          <div className="min-h-0 flex-1">
+            <AgGridProvider
+              rowData={rowData}
+              columnDefs={columnDefs}
+              {...tableProps}
+              onFilterChanged={({ api }) => links.filter(api)}
+              onSortChanged={({ api }) => links.filter(api)}
+              onRowClicked={({ node }) => {
+                if (node.id !== undefined) links.selectRow(links.view, node.id);
+              }}
+              defaultColDef={defaultColDef}
+            />
+          </div>
+          <ExploreInspector inspection={links.inspection} label={links.label} />
+        </section>
+      </div>
+    </ExploreLinkContext.Provider>
   );
 }

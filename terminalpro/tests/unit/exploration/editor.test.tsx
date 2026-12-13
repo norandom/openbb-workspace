@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
+import { AllCommunityModule, getGridApi, ModuleRegistry } from "ag-grid-community";
 import { forwardRef, useEffect, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiClient } from "~/api/api";
@@ -17,8 +18,11 @@ import { explorationFixtures } from "./fixtures";
 
 vi.unmock("ag-grid-community");
 vi.unmock("~/components/General/Table/hooks");
+let plotProps: any;
 vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", () => ({
-  EChartsHost: forwardRef(({ options, onResize }: any, _ref) => {
+  EChartsHost: forwardRef((props: any, _ref) => {
+    plotProps = props;
+    const { options, onResize } = props;
     useEffect(() => onResize({ width: 800, height: 500 }), []);
     return <output data-testid="plot-options">{JSON.stringify(options.series)}</output>;
   }),
@@ -113,4 +117,88 @@ it("edits a disposable native chart and grid, isolates shortcuts and restores fo
   } finally {
     document.removeEventListener("keydown", shortcut);
   }
+});
+
+it("links current chart marks and grid rows across filtering, grouping and reset", async () => {
+  render(<Parent />);
+  fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+  await screen.findByText("2 included · 2 excluded");
+  await waitFor(() =>
+    expect(plotProps.options.series?.[0]?.data?.[1]?.id).toBeTruthy(),
+  );
+  const firstPaint = plotProps;
+  const [first, second] = firstPaint.options.series[0].data;
+  expect(firstPaint.options.series[0].showSymbol).toBe(true);
+  act(() => firstPaint.onDatumSelect(second.id));
+  const inspector = screen.getByRole("region", { name: "Observation inspector" });
+  expect(within(inspector).getByText("1.850")).toBeInTheDocument();
+  expect(within(inspector).getByRole("link")).toHaveAttribute(
+    "href",
+    dated.rows[2].sourceLink,
+  );
+  expect(within(inspector).getByRole("link")).toHaveAttribute("target", "_blank");
+  const grid = screen.getByRole("grid");
+  const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+  expect(api.getSelectedRows().map((r) => r.rowId)).toEqual(["yield:0229-alt"]);
+  act(() =>
+    api.setFilterModel({
+      rowId: { filterType: "text", type: "equals", filter: "yield:0229" },
+    }),
+  );
+  await screen.findByText("1 included · 3 excluded");
+  await screen.findByText(/inspected observation was excluded/i);
+  await waitFor(() => expect(plotProps.options.series?.[0]?.data).toHaveLength(1));
+  act(() => firstPaint.onDatumSelect(first.id));
+  expect(within(inspector).queryByText("1.840")).toBeNull();
+  fireEvent.click(grid.querySelector('[row-id="yield:0229"] [role="gridcell"]')!);
+  expect(await within(inspector).findByText("1.840")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Reset analysis" }));
+  await screen.findByText("2 included · 2 excluded");
+  await waitFor(() => expect(plotProps.options.series?.[0]?.data).toHaveLength(2));
+  const restoredGrid = screen.getByRole("grid");
+  const restoredApi = getGridApi(
+    restoredGrid.closest("[grid-id]")!.getAttribute("grid-id")!,
+  )!;
+  act(() =>
+    restoredApi.applyColumnState({ state: [{ colId: "rowId", sort: "desc" }] }),
+  );
+  await waitFor(() =>
+    expect(plotProps.options.series?.[0]?.data?.[0]?.value).toContain(1.85),
+  );
+  act(() => plotProps.onDatumSelect(plotProps.options.series[0].data[0].id));
+  const sortedInspector = screen.getByRole("region", { name: "Observation inspector" });
+  expect(within(sortedInspector).getByText("yield:0229-alt")).toBeInTheDocument();
+  act(() => restoredApi.applyColumnState({ state: [{ colId: "rowId", sort: null }] }));
+  await waitFor(() =>
+    expect(plotProps.options.series?.[0]?.data?.[0]?.value).toContain(1.84),
+  );
+});
+
+it("clears an unavailable plotted selection while retaining the visible observations", async () => {
+  render(<Parent />);
+  fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+  await waitFor(() =>
+    expect(plotProps.options.series?.[0]?.data?.[1]?.id).toBeTruthy(),
+  );
+  act(() => plotProps.onDatumSelect(plotProps.options.series[0].data[1].id));
+  const inspector = screen.getByRole("region", { name: "Observation inspector" });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Set Up" }));
+  expect(within(inspector).getByText("yield:0229-alt")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("switch", { name: "Aggregate" }));
+  await screen.findByText(/aggregation requires a verified method/i);
+  expect(plotProps.options.series ?? []).toHaveLength(0);
+  expect(screen.getByText("2 included · 2 excluded")).toBeInTheDocument();
+  expect(within(inspector).queryByText("yield:0229-alt")).toBeNull();
+  expect(screen.queryByText(/inspected observation was excluded/i)).toBeNull();
+  fireEvent.change(screen.getByRole("combobox", { name: "Aggregation method" }), {
+    target: { value: "last" },
+  });
+  await waitFor(() => expect(plotProps.options.series?.[0]?.data).toHaveLength(1));
+  act(() => plotProps.onDatumSelect(plotProps.options.series[0].data[0].id));
+  const grouped = screen.getByRole("region", { name: "Observation inspector" });
+  expect(
+    within(grouped)
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href")),
+  ).toEqual(dated.rows.slice(1, 3).map((r) => r.sourceLink));
 });

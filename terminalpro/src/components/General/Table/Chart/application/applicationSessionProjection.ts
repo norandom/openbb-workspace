@@ -138,6 +138,7 @@ export function projectApplicationSession(
         editor: selected.editor,
         model: selected.baseline.model,
         snapshot: projected.snapshot,
+        valueOrigins: projected.valueOrigins,
         setupProps: {
           value: {
             categoryId: selected.setup.categoryId,

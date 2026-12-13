@@ -147,6 +147,7 @@ export interface ApplicationSessionReady extends ChartRenderRequest {
   readonly setupProps: Omit<ChartSetupPanelProps, "onEdit">;
   readonly model: ChartModel;
   readonly snapshot: ChartSnapshot;
+  readonly valueOrigins?: import("./setupTypes").SetupValueOrigins;
 }
 
 export type ApplicationChartCommit = ApplicationSessionCommit<

@@ -31,8 +31,9 @@ export { customChartWidgetIds } from "./caller/orientation";
 
 import { LiveChartEditor } from "./caller/LiveChartEditor";
 import { SankeyChartEditor, SankeyChartNotice } from "./caller/SankeyChartEditor";
+import { ExploreChartHost } from "./ExploreChartHost";
 import { isCartesianFamily } from "./echarts/cartesianTypes";
-import { EChartsHost, type EChartsHostHandle } from "./echarts/EChartsHost";
+import type { EChartsHostHandle } from "./echarts/EChartsHost";
 import { ChartEditorDock } from "./editor/ChartEditorDock";
 export type CreateRangeChartProps = {
   chartData: ChartDataT;
@@ -288,7 +289,9 @@ function LiveCallerChart({
           <SankeyChartNotice projection={session.sankeyEditor} />
         )}
         <div className="flex-1 min-h-0 relative">
-          <EChartsHost
+          <ExploreChartHost
+            ready={ready}
+            family={session.chartType}
             key={session.hostKey}
             ref={host}
             {...session.hostProps}

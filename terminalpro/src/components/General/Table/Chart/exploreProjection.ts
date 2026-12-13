@@ -1,7 +1,7 @@
 import type { ColDef } from "ag-grid-community";
 import type { ObservationRef, SourceRow } from "~/lib/exploration/selection";
 
-function seriesKey(ref: ObservationRef) {
+export function seriesKey(ref: ObservationRef) {
   return JSON.stringify([
     ref.source,
     ref.dataset,
