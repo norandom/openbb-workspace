@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ExportButton } from "~/components/General/Table/Chart/ExploreExport";
 import type { MonitorRequest, Snapshot } from "../../../lib/monitor/contract";
 import type { monitorTransport } from "../../../lib/monitor/transport";
 import { Dialog } from "./Controls";
@@ -6,7 +7,7 @@ import { type Display, project } from "./display";
 import { verifiedGuide } from "./guide";
 import { actions, type Evidence } from "./keys";
 import { type Finding, unitOf } from "./recompute";
-import { checkedExport, resolveDisplay } from "./selectionExport";
+import { resolveDisplay, scopedExport } from "./selectionExport";
 import "./inspector.css";
 
 type Send = ReturnType<typeof monitorTransport>["export"];
@@ -15,6 +16,9 @@ type Context = {
   snapshot: Snapshot;
   request: MonitorRequest;
   send: Send;
+  filters: readonly string[];
+  viewRevision: string;
+  current: boolean;
 };
 
 function Method({ digest }: { digest: string }) {
@@ -98,56 +102,38 @@ function Checks({ display: d }: { display: Display }) {
     </>
   );
 }
-function download(result: ReturnType<typeof checkedExport>) {
-  const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = `monitor-${result.scope}-${result.scale}.json`;
-  try {
-    link.click();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  }
-}
-
-function Export({ display, request, snapshot, send }: Context) {
-  const [status, set] = useState("");
-  const work = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => work.current?.abort(), []);
-  async function run() {
-    if (work.current) return;
-    const controller = new AbortController();
-    work.current = controller;
-    const { signal } = controller;
-    set("Checking…");
-    try {
-      await verifiedGuide(display.guide_sha256);
-      if (signal.aborted) return;
-      const raw = await send(
-        {
-          request,
-          scope: request.scope,
-          scale: display.scale,
-          expected_revision: snapshot.revision,
-        },
-        signal,
-      );
-      if (signal.aborted) return;
-      download(checkedExport(display, snapshot, request, raw));
-      set("Downloaded");
-    } catch {
-      if (!signal.aborted) set("Blocked · check access and refresh");
-    } finally {
-      work.current = null;
-    }
+function Export({ display, request, snapshot, send, filters, viewRevision }: Context) {
+  async function prepare(signal: AbortSignal) {
+    const rowIds = display.sources.map((o) => o.key);
+    const scope = {
+      viewRevision,
+      rowIds,
+      filters: [...filters],
+      excludedCount: snapshot.observations.length - rowIds.length,
+      filterExcludedCount: filters.length
+        ? snapshot.observations.filter(
+            (o) => !filters.includes(o.candidate.key) && !rowIds.includes(o.key),
+          ).length
+        : 0,
+    };
+    const req = structuredClone(request);
+    const frozen = structuredClone(snapshot);
+    await verifiedGuide(display.guide_sha256);
+    signal.throwIfAborted();
+    const raw = await send(
+      {
+        request: req,
+        scope: req.scope,
+        scale: display.scale,
+        expected_revision: frozen.revision,
+      },
+      signal,
+    );
+    signal.throwIfAborted();
+    return scopedExport(scope, display.scale, frozen, req, raw);
   }
   return (
-    <div>
-      <button type="button" disabled={!!work.current} onClick={run}>
-        Export selection
-      </button>{" "}
-      <span role="status">{status || request.scope}</span>
-    </div>
+    <ExportButton label="Export selection" scope={request.scope} prepare={prepare} />
   );
 }
 
@@ -172,6 +158,8 @@ function Inspector({
       </div>
       {d.sources.some((o) => o.candidate.kind === "contract") ? (
         <span>Contract export unavailable</span>
+      ) : !context.current ? (
+        <span>Refresh to export the current observations.</span>
       ) : (
         <Export {...context} />
       )}
@@ -201,6 +189,8 @@ export function useInspector(
   snapshot: Snapshot | undefined,
   request: MonitorRequest | undefined,
   send: Send,
+  filters: readonly string[] = [],
+  current = true,
 ) {
   const display = useMemo(
     () =>
@@ -218,6 +208,7 @@ export function useInspector(
     display.mark,
     display.scale,
     request,
+    filters,
   ]);
   return {
     verifyLabel:
@@ -231,7 +222,15 @@ export function useInspector(
     verify: (
       <Inspector
         key={key}
-        context={{ display, snapshot, request, send }}
+        context={{
+          display,
+          snapshot,
+          request,
+          send,
+          filters,
+          current,
+          viewRevision: key,
+        }}
         kind={overlay?.key === key ? overlay.kind : undefined}
         close={() => open(undefined)}
       />

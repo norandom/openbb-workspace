@@ -1,3 +1,4 @@
+import type { ExportSelection } from "~/lib/exploration/exportRows";
 import {
   exportResult,
   type MonitorRequest,
@@ -19,9 +20,9 @@ export function resolveDisplay(display: Display, projection: Projection) {
 
 function selection({ scope, active, selected, comparison }: MonitorRequest) {
   if (scope === "monitor" || scope === "cohort") return new Set(active);
-  requireMatch(selected);
+  requireMatch(["history", "context", "comparison"].includes(scope) && selected);
   if (scope !== "comparison") return new Set([selected]);
-  requireMatch(comparison);
+  requireMatch(comparison && comparison !== selected);
   return new Set([selected, comparison]);
 }
 
@@ -79,7 +80,8 @@ function rows(
       ),
     );
   const levels = new Map(projection.levels.map((d) => [d.sources[0].key, d.exportRow]));
-  const expected: NonNullable<Display["exportRow"]>[] = [];
+  const expected = new Map<string, NonNullable<Display["exportRow"]>>();
+  const marks = new Set<string>();
   for (const o of s.observations) {
     if (!keys.has(o.candidate.key)) continue;
     if (
@@ -90,12 +92,45 @@ function rows(
       continue;
     const row = levels.get(o.key);
     requireMatch(row);
-    expected.push(row);
+    const mark = JSON.stringify(row.mark);
+    requireMatch(!marks.has(mark) && !expected.has(o.key));
+    marks.add(mark);
+    expected.set(o.key, row);
   }
-  requireMatch(expected.length);
+  requireMatch(expected.size);
   if (scope === "comparison")
-    requireMatch(new Set(expected.map((r) => r.mark.instrument)).size === keys.size);
+    requireMatch(
+      new Set([...expected.values()].map((r) => r.mark.instrument)).size === keys.size,
+    );
   return expected;
+}
+
+function verifyResponse(
+  scale: Display["scale"],
+  s: Snapshot,
+  req: MonitorRequest,
+  projection: Projection,
+  raw: unknown,
+) {
+  const result = exportResult.parse(raw);
+  requireMatch(
+    result.status === "exported" &&
+      result.scale === scale &&
+      result.scope === req.scope &&
+      result.revision === s.revision,
+  );
+  const keys = selection(req);
+  permitted(s, keys);
+  const expected = rows(s, req, projection, keys);
+  requireMatch(
+    JSON.stringify([...expected.values()]) === JSON.stringify(result.rows) &&
+      JSON.stringify(exclusions(s, req.scope, keys)) ===
+        JSON.stringify(result.exclusions),
+  );
+  const signedRows = new Map(
+    Array.from(expected.keys(), (id, index) => [id, result.rows[index]] as const),
+  );
+  return { result, signedRows };
 }
 
 export function checkedExport(
@@ -104,23 +139,36 @@ export function checkedExport(
   req: MonitorRequest,
   raw: unknown,
 ) {
-  const result = exportResult.parse(raw);
-  requireMatch(
-    result.status === "exported" &&
-      result.scale === display.scale &&
-      result.scope === req.scope &&
-      result.revision === s.revision,
-  );
   const projection = project(s, display.scale, req);
   requireMatch(resolveDisplay(display, projection));
-  const keys = selection(req);
-  permitted(s, keys);
-  requireMatch(
-    JSON.stringify(rows(s, req, projection, keys)) === JSON.stringify(result.rows),
+  return verifyResponse(display.scale, s, req, projection, raw).result;
+}
+
+export function scopedExport(
+  scope: ExportSelection,
+  scale: Display["scale"],
+  s: Snapshot,
+  req: MonitorRequest,
+  raw: unknown,
+) {
+  const { result, signedRows } = verifyResponse(
+    scale,
+    s,
+    req,
+    project(s, scale, req),
+    raw,
   );
+  const observations = new Map(s.observations.map((o) => [o.key, o]));
   requireMatch(
-    JSON.stringify(exclusions(s, req.scope, keys)) ===
-      JSON.stringify(result.exclusions),
+    scope.rowIds.length && new Set(scope.rowIds).size === scope.rowIds.length,
   );
-  return result;
+  const sourceRevisions: string[] = [];
+  const selected = scope.rowIds.map((id) => {
+    const row = signedRows.get(id);
+    const source = observations.get(id);
+    requireMatch(row && source);
+    sourceRevisions.push(source.revision ?? source.content_sha256);
+    return row;
+  });
+  return { ...result, ...scope, window: req.window, sourceRevisions, rows: selected };
 }

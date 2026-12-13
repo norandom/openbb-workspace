@@ -13,6 +13,7 @@ import { monitorTransport } from "~/lib/monitor/transport";
 import { project } from "./display";
 import { verifiedGuide } from "./guide";
 import { historyPoints, type Point, type Projection } from "./historyOptions";
+import { monitorPlotExport } from "./plotExport";
 import type { Observation } from "./recompute";
 
 function sourceRow(o: Observation, revision: string): EvidenceRow | undefined {
@@ -99,7 +100,13 @@ export function monitorOpening(
   if (view.status !== "ready") return;
   const inspector = view.inspect({ kind: "inspect", revision: view.revision, markId });
   if (inspector.status !== "ready") return;
-  return { selection: { ...view, inspector }, originals, index };
+  return {
+    selection: { ...view, inspector },
+    originals,
+    index,
+    revision,
+    scale: display.scale,
+  };
 }
 
 export function monitorAccess(
@@ -191,6 +198,7 @@ export async function replayMonitor(
     benchmark: source.comparison ?? undefined,
     selection: opening.selection,
     research: monitorAccess(opening, request.role, scope),
+    exportPlotted: monitorPlotExport(opening, request, scope.signal),
   };
 }
 

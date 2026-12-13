@@ -16,7 +16,7 @@ import { Explore, type ExploreProps } from "./Explore";
 
 export type ExploreFrame = Pick<
   ExploreProps,
-  "title" | "selection" | "cutoff" | "benchmark"
+  "title" | "selection" | "cutoff" | "benchmark" | "exportPlotted"
 > & { research: ResearchAccess };
 type Entry = {
   frame: ExploreFrame;

@@ -9,6 +9,7 @@ import {
 import { useComposeRefs } from "~/hooks/useRefHooks";
 import type { ApplicationChartReady } from "./application/applicationChartSessionTypes";
 import { ExploreControls } from "./ExploreControls";
+import { ExportButton, PlotExportContext } from "./ExploreExport";
 import { ExploreLinkContext } from "./ExploreLinks";
 import { ExploreSources } from "./ExploreSources";
 import {
@@ -83,6 +84,7 @@ const BoundChartHost = forwardRef<
     links: NonNullable<ContextType<typeof ExploreLinkContext>>;
   }
 >(function BoundChartHost({ ready, family, links, ...props }, ref) {
+  const exportPlotted = useContext(PlotExportContext);
   const view = links.view;
   const plan = useMemo(
     () => ready && projectExploreMarks(ready, family, view),
@@ -103,6 +105,24 @@ const BoundChartHost = forwardRef<
   return (
     <div className="explore-plot">
       <ExploreControls host={host} enabled={Boolean(plan?.marks?.bindings.length)} />
+      {exportPlotted && plan?.marks?.bindings.length ? (
+        <ExportButton
+          key={JSON.stringify([
+            plan.marks.revision,
+            links.inspection?.binding.markId,
+            links.filters,
+          ])}
+          label="Export plotted observations"
+          current={() =>
+            !exportPlotted.signal.aborted &&
+            active.current === plan &&
+            links.isCurrent()
+          }
+          prepare={(signal) =>
+            exportPlotted.run(plan.marks!, JSON.parse(links.filters), signal)
+          }
+        />
+      ) : null}
       {plan && "comparison" in plan && plan.comparison && (
         <section aria-label="Series alignment">
           Exact-date alignment · {plan.comparison.frequency} · {plan.comparison.matched}{" "}

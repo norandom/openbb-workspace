@@ -82,6 +82,7 @@ function useSelection(
   publications: Publication[],
   request: MonitorRequest,
   identity: string,
+  current: boolean,
 ) {
   const [chosen, set] = useState<{
     display: Display;
@@ -95,7 +96,7 @@ function useSelection(
     focus?.snapshot.calendars,
     (d) => set({ display: d, identity }),
     chosen?.identity === identity && !chosen.context ? chosen.display : undefined,
-    true,
+    current,
   );
   const last = history.inspected;
   const move = focus?.projection.results.find(
@@ -214,6 +215,7 @@ export function useLive(navigation: Navigation) {
     chart ? [...publications, chart] : publications,
     { ...contextForHistory, generation: 0 },
     JSON.stringify([contextForHistory, scale]),
+    (chartPanel ?? primary)?.status === "ready",
   );
   const { focus, history, owner, inspected, inspect } = selection;
   const openIssuer = useOpenIssuer(focus?.request, focus?.snapshot);
@@ -262,6 +264,10 @@ export function useLive(navigation: Navigation) {
     owner?.snapshot,
     owner?.request,
     session.export,
+    slot.active.view.filters,
+    [...panels, chartPanel].some(
+      (p) => p?.snapshot === owner?.snapshot && p?.status === "ready",
+    ),
   );
   return {
     navigation: {

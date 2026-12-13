@@ -20,6 +20,7 @@ import {
   type Point,
   type Projection,
 } from "./historyOptions";
+import { monitorPlotExport } from "./plotExport";
 import { unitOf } from "./recompute";
 import {
   instrumentLabel,
@@ -329,6 +330,7 @@ function useEntries(
     benchmark: request.comparison ?? undefined,
     selection: opening.selection,
     research: grant.research,
+    exportPlotted: monitorPlotExport(opening, request, grant.research.signal),
   };
   const entry = (history: boolean) => (
     <Suspense fallback={null}>

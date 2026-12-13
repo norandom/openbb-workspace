@@ -33,6 +33,7 @@ type State = {
   inspection: ReadyInspection | null;
   excluded: boolean;
   plotSelection: boolean;
+  filters: string;
   label?: string;
 };
 
@@ -50,6 +51,7 @@ export function useExploreLinks(opening: SelectionView) {
     inspection: opening.inspector,
     excluded: false,
     plotSelection: false,
+    filters: "{}",
   }));
   const current = useRef(state);
   const commit = useCallback((next: State) => {
@@ -63,7 +65,9 @@ export function useExploreLinks(opening: SelectionView) {
         if (node.id !== undefined) rowIds.push(node.id);
       });
       const old = current.current;
+      const filters = JSON.stringify(api.getFilterModel());
       if (
+        filters === old.filters &&
         rowIds.length === old.view.rows.length &&
         rowIds.every((id, i) => id === old.view.rows[i].ref.rowId)
       )
@@ -74,6 +78,7 @@ export function useExploreLinks(opening: SelectionView) {
       const visible = new Set(rowIds);
       commit({
         ...old,
+        filters,
         view,
         inspection,
         excluded: Boolean(
@@ -126,6 +131,7 @@ export function useExploreLinks(opening: SelectionView) {
     () => ({
       ...state,
       openingRows: opening.rows,
+      isCurrent: () => current.current === state,
       filter,
       selectRow,
       selectMark,

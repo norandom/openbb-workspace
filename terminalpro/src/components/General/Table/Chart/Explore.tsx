@@ -1,7 +1,9 @@
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import type { PlotExport } from "~/lib/exploration/exportRows";
 import type { ResearchAccess } from "~/lib/exploration/research";
 import type { SelectionView } from "~/lib/exploration/selection";
+import { PlotExportContext } from "./ExploreExport";
 import { PersonalContext, type PersonalSettings } from "./ExplorePersonal";
 import { ResearchContext } from "./ExploreResearch";
 import { ExploreTable } from "./ExploreTable";
@@ -12,6 +14,7 @@ import "./explore.css";
 export interface ExploreProps {
   selection: SelectionView;
   research?: ResearchAccess;
+  exportPlotted?: PlotExport;
   personal?: PersonalSettings;
   title: string;
   cutoff: string;
@@ -34,6 +37,7 @@ export function Explore(props: ExploreProps) {
 
 function ExploreDialog({
   research,
+  exportPlotted,
   personal,
   selection,
   title,
@@ -98,7 +102,15 @@ function ExploreDialog({
           value={research && { ...research, cutoff, benchmark }}
         >
           <PersonalContext.Provider value={personal}>
-            <ExploreTable selection={selection} />
+            <PlotExportContext.Provider
+              value={
+                research && exportPlotted
+                  ? { run: exportPlotted, signal: research.signal }
+                  : undefined
+              }
+            >
+              <ExploreTable selection={selection} />
+            </PlotExportContext.Provider>
           </PersonalContext.Provider>
         </ResearchContext.Provider>
       </div>
