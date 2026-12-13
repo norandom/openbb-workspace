@@ -41,6 +41,7 @@ type Props = Controls & {
   evidenceWindow?: ChartWindow;
   rowExplore?: ReactNode;
   context?: ReactNode;
+  reporting?: ReactNode;
   verify?: ReactNode;
   verifyLabel?: string;
   footer?: ReactNode;
@@ -147,6 +148,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
       <Panel area="context">
         <h2>04 {props.market?.contextTitle ?? "Context"}</h2>
         <div className="monitor-body">
+          {props.reporting}
           {typeof props.market?.heading === "string" ? null : props.market?.heading}
           {props.market?.detail && <div>{props.market.detail}</div>}
           {local && (

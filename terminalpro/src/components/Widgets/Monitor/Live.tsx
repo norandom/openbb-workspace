@@ -13,6 +13,7 @@ import { useInspector } from "./Inspector";
 import { useOpenIssuer } from "./IssuerBoundary";
 import { issues, useLiveControls } from "./LiveControls";
 import { macroView } from "./Macro";
+import { MonitorReporting } from "./ReportingAccess";
 import { unitOf } from "./recompute";
 import { SourceTable } from "./Tables";
 import type { ViewInput } from "./view";
@@ -279,6 +280,16 @@ export function useLive(navigation: Navigation) {
     },
     market: market && { ...market, rows },
     rows,
+    reporting: (
+      <MonitorReporting
+        copy={navigation.copy}
+        role={context.role}
+        instrument={context.selected ?? ""}
+        window={range.window}
+        snapshot={primary?.status === "ready" ? primary.snapshot : undefined}
+        resolve={session.resolve}
+      />
+    ),
     chartWindow: range.window,
     evidenceWindow: owner?.request.window ?? range.window,
     rangeControls,

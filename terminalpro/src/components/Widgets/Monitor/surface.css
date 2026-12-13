@@ -231,3 +231,38 @@
     grid-template-areas: "controls" "selection" "monitor" "history" "source" "context" "verify" "footer";
   }
 }
+
+.monitor-reporting {
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.monitor-news-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+}
+.monitor-news-heading span,
+.monitor-reporting li small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.monitor-reporting li small,
+.monitor-reporting label {
+  display: block;
+}
+.monitor-news-heading button,
+.monitor-reporting a {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+.monitor-news-heading button:first-child {
+  color: var(--text);
+  font-weight: bold;
+}
+.monitor-reporting dialog {
+  color: var(--text);
+  background: var(--panel);
+}
