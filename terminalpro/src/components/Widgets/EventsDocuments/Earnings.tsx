@@ -14,7 +14,7 @@ import {
   DisplayControls,
   SourceDetail,
 } from "./EarningsDetails";
-import { MeasureChart, Variance } from "./EarningsFigure";
+import { MeasureChart, type Release, ReleaseMeasure, Variance } from "./EarningsFigure";
 import {
   controlClass,
   labels,
@@ -47,23 +47,53 @@ type RowProps = {
   inspect: (row: CalendarRow, field: CalendarField, button: HTMLButtonElement) => void;
   selection: CalendarField | undefined;
   detail?: ReactNode;
+  release?: Release;
 };
 
-function EarningsRow({ row, review, display, inspect, selection, detail }: RowProps) {
+function EarningsRow({
+  row,
+  review,
+  display,
+  inspect,
+  selection,
+  detail,
+  release,
+}: RowProps) {
   const headingId = useId();
   return (
     <article aria-labelledby={headingId} className="events-review-release">
       <h3 id={headingId} className="events-review-release-heading">
         {rowTitle(row)}
       </h3>
-      {review && review.report.row !== row && (
-        <button
-          type="button"
-          className={controlClass}
-          onClick={() => review.select(row)}
-        >
-          Check this release
-        </button>
+      {review &&
+        (!release || release.identity?.estimateEligible) &&
+        review.report.row !== row && (
+          <button
+            type="button"
+            className={controlClass}
+            onClick={() => review.select(row)}
+          >
+            Check this release
+          </button>
+        )}
+      {release && (
+        <div>
+          <p>
+            Publication {release.identity?.publishedAt ?? "Unknown"} · Estimate vintage{" "}
+            {release.identity?.estimateVintage ?? "Unknown"}
+          </p>
+          {!release.identity?.estimateEligible && (
+            <p>
+              Estimate withheld from comparison until a pre-publication vintage is
+              verified.
+            </p>
+          )}
+          {release.identity?.sourceLink && (
+            <a href={release.identity.sourceLink} target="_blank" rel="noreferrer">
+              Release document
+            </a>
+          )}
+        </div>
       )}
       <details>
         <summary className="cursor-pointer">Report metadata</summary>
@@ -85,10 +115,27 @@ function EarningsRow({ row, review, display, inspect, selection, detail }: RowPr
           <div key={measure} className="events-review-panel">
             <h4 className="events-review-measure-heading">{measures[measure].unit}</h4>
             <div className="events-review-comparison">
-              {measures[measure].fields.some(
-                (field) => row.fields[field].mark !== null,
-              ) && (
-                <MeasureChart row={row} measure={measure} display={display[measure]} />
+              {release ? (
+                <ReleaseMeasure
+                  row={row}
+                  measure={measure}
+                  release={release}
+                  selection={selection}
+                  select={(field) =>
+                    document.getElementById(`${headingId}-${field}`)?.click()
+                  }
+                  display={display}
+                />
+              ) : (
+                measures[measure].fields.some(
+                  (field) => row.fields[field].mark !== null,
+                ) && (
+                  <MeasureChart
+                    row={row}
+                    measure={measure}
+                    display={display[measure]}
+                  />
+                )
               )}
               <div className="events-review-figures">
                 <table
@@ -102,6 +149,12 @@ function EarningsRow({ row, review, display, inspect, selection, detail }: RowPr
                   </thead>
                   <tbody>
                     {measures[measure].fields.map((field) => {
+                      if (
+                        release &&
+                        field.endsWith("_consensus") &&
+                        !release.identity?.estimateEligible
+                      )
+                        return null;
                       const text = row.fields[field].mark?.exactText ?? "Missing";
                       return (
                         <tr key={field}>
@@ -113,6 +166,7 @@ function EarningsRow({ row, review, display, inspect, selection, detail }: RowPr
                               type="button"
                               className={`${controlClass} events-review-value`}
                               aria-label={`${labels[field]} ${text} · ${rowTitle(row)} · inspect source`}
+                              id={`${headingId}-${field}`}
                               aria-expanded={selection === field}
                               onClick={(event) =>
                                 inspect(row, field, event.currentTarget)
@@ -129,18 +183,19 @@ function EarningsRow({ row, review, display, inspect, selection, detail }: RowPr
                     })}
                   </tbody>
                 </table>
-                {review?.report.row === row && (
-                  <Variance
-                    row={row}
-                    measure={measure}
-                    finding={review.report.run?.results[measure]}
-                    message={
-                      review.report.phase === "pending"
-                        ? "Independent model check pending."
-                        : review.report.reason
-                    }
-                  />
-                )}
+                {(!release || release.identity?.estimateEligible) &&
+                  review?.report.row === row && (
+                    <Variance
+                      row={row}
+                      measure={measure}
+                      finding={review.report.run?.results[measure]}
+                      message={
+                        review.report.phase === "pending"
+                          ? "Independent model check pending."
+                          : review.report.reason
+                      }
+                    />
+                  )}
                 {measures[measure].fields.some((field) => field === selection) &&
                   detail}
               </div>
@@ -153,6 +208,8 @@ function EarningsRow({ row, review, display, inspect, selection, detail }: RowPr
 }
 
 export function Earnings({
+  identifyRelease,
+  replay,
   state,
   projection,
   symbol,
@@ -201,10 +258,7 @@ export function Earnings({
         <details>
           <summary className="cursor-pointer">Calendar coverage and retrieval</summary>
           <CalendarScope state={state} projection={current} symbol={symbol} />
-          <p>
-            FMP supplies the report date. Estimate vintage and EPS accounting basis are
-            unconfirmed.
-          </p>
+          <p>FMP supplies the report date. EPS accounting basis is unconfirmed.</p>
         </details>
         <p role="status">{calendarStatus(state, current, symbol)}</p>
         {state.status === "failure" && state.retryable && (
@@ -221,6 +275,15 @@ export function Earnings({
         {current?.rows.map((row) => (
           <EarningsRow
             key={rowKey(row)}
+            release={
+              identifyRelease
+                ? {
+                    identity: identifyRelease(row.ordinal),
+                    projection: current,
+                    replay,
+                  }
+                : undefined
+            }
             row={row}
             review={review}
             display={display}

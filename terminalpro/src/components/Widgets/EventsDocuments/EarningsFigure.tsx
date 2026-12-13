@@ -1,11 +1,20 @@
 import type { EChartsOption } from "echarts";
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
-import type { CalendarRow } from "~/lib/eventsDocuments/calendar";
-import type { ChartDisplay, ChartMeasure } from "~/lib/eventsDocuments/selection";
+import type { CalendarProjection, CalendarRow } from "~/lib/eventsDocuments/calendar";
+import type { CalendarField } from "~/lib/eventsDocuments/evidence";
+import type {
+  ChartDisplay,
+  ChartMeasure,
+  Choices,
+} from "~/lib/eventsDocuments/selection";
 import { type Finding, formatVariance } from "~/lib/eventsDocuments/variance";
+import type { SpecialistSource } from "~/lib/exploration/recipe";
+import type { SourceRow } from "~/lib/exploration/selection";
+import { evidenceLink } from "~/lib/exploration/specialist";
 import { useThemeStore } from "~/lib/state/theme";
 import { labels, measures, rowTitle, units } from "./earningsPresentation";
+import type { ReleaseIdentity } from "./releaseIdentity";
 
 const chartNumber = new Intl.NumberFormat("en", {
   notation: "compact",
@@ -16,6 +25,8 @@ function chartOptions(
   measure: ChartMeasure,
   display: ChartDisplay,
   theme: "light" | "dark",
+  observations?: SourceRow[],
+  selection?: CalendarField,
 ): EChartsOption {
   const { fields, unit } = measures[measure];
   const color = theme === "dark" ? "#e1e6ef" : "#263044";
@@ -23,13 +34,20 @@ function chartOptions(
   const palette = theme === "dark" ? ["#51d6dc", "#ffb648"] : ["#007a85", "#a15c00"];
   const data = fields.flatMap((field, index) => {
     const mark = row.fields[field].mark;
+    const observation = observations?.find((o) => o.ref.field === field);
+    if (observations && !observation) return [];
     return mark
       ? [
           {
+            id: observation?.ref.rowId,
             name: labels[field],
             value: [index, mark.plotValue],
             mark,
-            itemStyle: { color: palette[index] },
+            itemStyle: {
+              color: palette[index],
+              borderColor: color,
+              borderWidth: selection === field ? 2 : 0,
+            },
             tooltip: {
               formatter: `${rowTitle(row)}\nReceipt ${mark.generation} · ordinal ${mark.ordinal} · ${mark.field}\n${labels[field]}: ${mark.exactText}\n${units(row.fields[field])}`,
             },
@@ -74,20 +92,26 @@ export function MeasureChart({
   row,
   measure,
   display,
+  observations,
+  select,
+  selection,
 }: {
   row: CalendarRow;
   measure: ChartMeasure;
   display: ChartDisplay;
+  observations?: SourceRow[];
+  select?: (field: CalendarField) => void;
+  selection?: CalendarField;
 }) {
   const theme = useThemeStore((state) => state.theme);
   const revision = useRef(0);
   const [failedRevision, setFailedRevision] = useState<number>();
   const request = useMemo(
     () => ({
-      options: chartOptions(row, measure, display, theme),
+      options: chartOptions(row, measure, display, theme, observations, selection),
       revision: ++revision.current,
     }),
-    [row, measure, display, theme],
+    [row, measure, display, theme, observations, selection],
   );
   return (
     <figure aria-label={`${measures[measure].unit} chart · ${rowTitle(row)}`}>
@@ -96,6 +120,12 @@ export function MeasureChart({
       )}
       <EChartsHost
         {...request}
+        onDatumSelect={(id) => {
+          const field = measures[measure].fields.find((f) =>
+            observations?.some((o) => o.ref.rowId === id && o.ref.field === f),
+          );
+          if (field) select?.(field);
+        }}
         className="h-44 w-full"
         onError={() => setFailedRevision(request.revision)}
       />
@@ -139,6 +169,118 @@ export function Variance({
         <p>{finding.formula}</p>
         <p>{finding.reference}</p>
       </details>
+    </div>
+  );
+}
+
+const SpecialistEntry = lazy(async () => ({
+  default: (await import("~/components/General/Table/Chart/SpecialistEntry"))
+    .SpecialistEntry,
+}));
+
+export type Release = {
+  identity?: ReleaseIdentity;
+  projection: CalendarProjection;
+  replay?: SpecialistSource;
+};
+type Measure = keyof typeof measures;
+
+function releaseRows(
+  row: CalendarRow,
+  measure: Measure,
+  identity: ReleaseIdentity,
+  release: Release,
+): SourceRow[] {
+  return measures[measure].fields.flatMap((field, index) => {
+    const { mark, unit, currency, scale } = row.fields[field];
+    if (!mark || (index === 1 && !identity.estimateEligible)) return [];
+    const scope = release.projection.receipt.scope;
+    const basis = [labels[field], `published ${identity.publishedAt ?? "unknown"}`];
+    if (index === 1) basis.push(`estimate vintage ${identity.estimateVintage}`);
+    if (scale === null) basis.push("unscaled source figure · provider scale unknown");
+    const ref = {
+      source: scope.provider,
+      dataset: scope.dataset,
+      instrument: row.symbol,
+      field,
+      period: row.reportDate,
+      basis: basis.join(" · "),
+      unit,
+      currency,
+      scale: String(scale ?? 1),
+      revision: identity.revision,
+      rowId: JSON.stringify([identity.id, field]),
+    };
+    return [
+      {
+        ref,
+        amount: mark.exactText,
+        sourceLink: identity.sourceLink ?? evidenceLink(ref),
+      },
+    ];
+  });
+}
+
+export function ReleaseMeasure({
+  row,
+  measure,
+  release,
+  display,
+  select,
+  selection,
+}: {
+  row: CalendarRow;
+  measure: Measure;
+  release: Release;
+  display: Choices["charts"];
+  select: (field: CalendarField) => void;
+  selection?: CalendarField;
+}) {
+  const identity = release.identity;
+  if (!identity) return null;
+  const rows = releaseRows(row, measure, identity, release);
+  if (!rows.length) return null;
+  const { start_date: start, end_date: end } =
+    release.projection.receipt.scope.query.parameters;
+  const field = `${measure}.${row.reportDate}.${row.ordinal}`;
+  const source: SpecialistSource = {
+    widget: "events_documents_story",
+    edition: "live",
+    symbol: row.symbol,
+    field,
+    start,
+    end,
+    cutoff: identity.cutoff,
+  };
+  const replay = release.replay;
+  return (
+    <div>
+      <MeasureChart
+        row={row}
+        measure={measure}
+        display={display[measure]}
+        observations={rows}
+        selection={selection}
+        select={select}
+      />
+      <p>
+        FMP · {row.symbol} · {row.reportDate}
+      </p>
+      <Suspense fallback={null}>
+        <SpecialistEntry
+          rows={rows}
+          source={source}
+          title={`${row.symbol} · ${measures[measure].title} · ${rowTitle(row)}`}
+          savedTarget={
+            replay?.widget === source.widget &&
+            replay.symbol === source.symbol &&
+            replay.edition === source.edition &&
+            replay.field === field &&
+            replay.start === start &&
+            replay.end === end
+          }
+        />
+      </Suspense>
     </div>
   );
 }

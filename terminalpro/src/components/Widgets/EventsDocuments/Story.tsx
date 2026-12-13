@@ -169,7 +169,13 @@ function StoryViews({
   const { controls, calendar, slots, onRetry } = snapshot;
   const { isShared, isPreview } = useWidgetContext();
   const owner = useAuthStore((state) => state.user?.uuid);
-  const review = useVariance(calendar, isShared || isPreview ? undefined : owner);
+  const review = useVariance(
+    calendar,
+    isShared || isPreview ? undefined : owner,
+    (row) =>
+      !!releaseIdentity(calendar, controls.choices.symbol, row.ordinal)
+        ?.estimateEligible,
+  );
   return (
     <>
       <header className="events-review-context">
