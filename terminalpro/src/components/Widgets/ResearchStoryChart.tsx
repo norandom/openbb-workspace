@@ -12,11 +12,19 @@ import { DatedEvidence } from "./ResearchStoryEvidence";
 
 export type ChartConfig = StoryCharts[StoryChartView][StoryChartLane];
 export type ChartPoint = { label: string; value: string; display: string };
-export type ChartSeries = { id: string; label: string; points: ChartPoint[] };
+export type ChartSeries = {
+  id: string;
+  label: string;
+  description?: string;
+  points: ChartPoint[];
+};
+type DisplayConfig = Pick<ChartConfig, "chart_type" | "x_axis" | "y_axis"> & {
+  series: string[];
+};
 type Props = {
   label: string;
   caption: string;
-  config: ChartConfig;
+  config: DisplayConfig;
   series: ChartSeries[];
   readOnly: boolean;
   onChange: (config: {
@@ -36,7 +44,7 @@ const axes = {
 
 function chartOptions(
   label: string,
-  config: ChartConfig,
+  config: DisplayConfig,
   selected: ChartSeries[],
   theme: "light" | "dark",
 ): EChartsOption {
@@ -58,7 +66,16 @@ function chartOptions(
     textStyle: { color },
     grid: { top: 54, bottom: 52, left: 58, right: 22 },
     color: theme === "dark" ? ["#86b9fc", "#f6a76c"] : ["#1767a9", "#a85b24"],
-    legend: { top: 5, textStyle: { color }, selectedMode: false },
+    legend: {
+      ...(selected.some((item) => item.description) && {
+        type: "scroll" as const,
+        left: 8,
+        right: 8,
+      }),
+      top: 5,
+      textStyle: { color },
+      selectedMode: false,
+    },
     xAxis: {
       data: categories,
       type: "category",
@@ -87,7 +104,7 @@ function chartOptions(
             ? {
                 value: Number(point.value),
                 tooltip: {
-                  formatter: `${item.label} · ${category} · ${point.display}`,
+                  formatter: `${item.description ?? item.label} · ${category} · ${point.display}`,
                 },
               }
             : null;
@@ -181,7 +198,7 @@ export function ResearchStoryChart({
                   })
                 }
               />
-              {item.label}
+              {item.description ?? item.label}
             </label>
           );
         })}

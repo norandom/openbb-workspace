@@ -18,6 +18,7 @@ import { ChartViewElement } from "./AgChartView";
 import { ExploreInspector } from "./ExploreInspector";
 import { ExploreLinkContext, useExploreLinks } from "./ExploreLinks";
 import { ExplorePanels } from "./ExplorePanels";
+import { ResearchActions } from "./ExploreResearch";
 import { projectExploreTable } from "./exploreProjection";
 
 const tableProps = {
@@ -198,6 +199,12 @@ function ExplorePanes({
           excluded
         </span>
         {resetControl}
+        <ResearchActions
+          key={JSON.stringify([links.view.revision, links.inspection?.binding.markId])}
+          rows={links.inspection?.rows ?? links.view.rows}
+          count={links.view.included}
+          inspection={links.inspection}
+        />
         {links.excluded && (
           <span role="status">The inspected observation was excluded.</span>
         )}

@@ -1,12 +1,16 @@
 import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import type { ResearchAccess } from "~/lib/exploration/research";
 import type { SelectionView } from "~/lib/exploration/selection";
+import { ResearchContext } from "./ExploreResearch";
 import { ExploreTable } from "./ExploreTable";
+import { useExploreAccess } from "./useExploreAccess";
 
 import "./explore.css";
 
 export interface ExploreProps {
   selection: SelectionView;
+  research?: ResearchAccess;
   title: string;
   cutoff: string;
   benchmark?: string;
@@ -20,7 +24,13 @@ function isolateShortcuts(event: KeyboardEvent<HTMLDialogElement>) {
     event.preventDefault();
 }
 
-export function Explore({
+export function Explore(props: ExploreProps) {
+  const allowed = useExploreAccess(props.research, props.onClose);
+  return allowed ? <ExploreDialog {...props} /> : null;
+}
+
+function ExploreDialog({
+  research,
   selection,
   title,
   cutoff,
@@ -72,7 +82,11 @@ export function Explore({
           <span>Cutoff {cutoff}</span>
           {benchmark && <span>Benchmark {benchmark}</span>}
         </header>
-        <ExploreTable selection={selection} />
+        <ResearchContext.Provider
+          value={research && { ...research, cutoff, benchmark }}
+        >
+          <ExploreTable selection={selection} />
+        </ResearchContext.Provider>
       </div>
     </dialog>,
     document.getElementById("workarea") ?? document.body,

@@ -12,8 +12,10 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiClient } from "~/api/api";
 import { Explore } from "~/components/General/Table/Chart/Explore";
+import type { ResearchAccess } from "~/lib/exploration/research";
 import { createSelection } from "~/lib/exploration/selection";
 import { useAppStore } from "~/lib/state/app";
+import { useAuthStore } from "~/lib/state/auth";
 import { explorationFixtures } from "./fixtures";
 
 vi.unmock("ag-grid-community");
@@ -25,7 +27,7 @@ vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", () => ({
     useImperativeHandle(ref, () => ({ navigate }));
     plotProps = props;
     const { options, onResize } = props;
-    useEffect(() => onResize({ width: 800, height: 500 }), []);
+    useEffect(() => onResize?.({ width: 800, height: 500 }), []);
     return <output data-testid="plot-options">{JSON.stringify(options.series)}</output>;
   }),
 }));
@@ -40,12 +42,13 @@ HTMLDialogElement.prototype.close = function () {
 ModuleRegistry.registerModules([AllCommunityModule]);
 afterEach(() => {
   cleanup();
+  useAuthStore.setState({ user: null });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 const { dated, handoff } = explorationFixtures;
-function Parent() {
+function Parent({ research }: { research?: ResearchAccess } = {}) {
   const [opener, setOpener] = useState<HTMLButtonElement | null>(null);
   const selection = createSelection({
     rows: dated.rows,
@@ -61,6 +64,7 @@ function Parent() {
       </button>
       {opener && (
         <Explore
+          research={research}
           title="Real yield"
           cutoff="2024-03-04 UTC"
           selection={selection}
@@ -450,3 +454,128 @@ it("retains each source amount in labels, tooltips and keyboard descriptions whe
     ).toBe(true);
   }
 }, 15000);
+
+function openResearch(authorize: ResearchAccess["authorize"]) {
+  const grant = new AbortController();
+  useAuthStore.setState({
+    user: {
+      uuid: "test-analyst",
+      token: "test-session",
+      email: "",
+      username: "",
+      entity_name: null,
+      role: null,
+    },
+  });
+  render(<Parent research={{ signal: grant.signal, authorize }} />);
+  const origin = screen.getByRole("button", { name: "Explore" });
+  fireEvent.click(origin);
+  return { grant, origin };
+}
+
+async function previewWidget(name: string, root: HTMLElement = document.body) {
+  fireEvent.click(
+    await within(root).findByRole("button", { name: "Research widgets" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: `Preview ${name}` }));
+  return screen.getByRole("dialog", { name: "Research widgets" });
+}
+
+it("returns through two native research widgets to the filtered mounted editor", async () => {
+  const authorize = vi.fn().mockResolvedValue(true);
+  const write = vi.spyOn(useAppStore.getState(), "updateWidget");
+  const { origin } = openResearch(authorize);
+  const grid = await screen.findByRole("grid");
+  const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+  act(() =>
+    api.setFilterModel({
+      rowId: { filterType: "text", type: "equals", filter: "yield:0229" },
+    }),
+  );
+  await screen.findByText("1 included · 3 excluded");
+  fireEvent.click(grid.querySelector('[row-id="yield:0229"] [role="gridcell"]')!);
+  await within(
+    screen.getByRole("region", { name: "Observation inspector" }),
+  ).findByText("yield:0229");
+  const opener = screen.getByRole("button", { name: "Research widgets" });
+  const preview = await previewWidget("Research chart");
+  expect(preview).toHaveTextContent("DFII10");
+  expect(preview).toHaveTextContent("real-yield");
+  expect(preview).toHaveTextContent("synthetic-fred-1");
+  expect(preview).toHaveTextContent("2024-03-04 UTC");
+  fireEvent.click(within(preview).getByRole("button", { name: "Open widget" }));
+  const chart = await screen.findByRole("dialog", { name: "Research chart" });
+  const chartType = within(chart).getByRole("combobox", {
+    name: "Research chart type",
+  });
+  fireEvent.change(chartType, { target: { value: "bar" } });
+  const chartOpener = within(chart).getByRole("button", { name: "Research widgets" });
+  const next = await previewWidget("Dated evidence", chart);
+  fireEvent.click(within(next).getByRole("button", { name: "Open widget" }));
+  const evidence = await screen.findByRole("dialog", { name: "Dated evidence" });
+  expect(within(evidence).getByRole("table")).toHaveTextContent("1.840");
+  expect(evidence).not.toHaveTextContent("1.850");
+  fireEvent.click(within(evidence).getByRole("button", { name: "Back" }));
+  expect(chartType).toHaveValue("bar");
+  expect(chartOpener).toHaveFocus();
+  fireEvent.click(within(chart).getByRole("button", { name: "Back" }));
+  expect(opener).toHaveFocus();
+  expect(screen.getByRole("grid")).toBe(grid);
+  expect(api.getDisplayedRowCount()).toBe(1);
+  expect(
+    screen.getByRole("region", { name: "Observation inspector" }),
+  ).toHaveTextContent("yield:0229");
+  expect(
+    authorize.mock.calls.map(([id, rows]) => [id, rows.map((r) => r.ref.rowId)]),
+  ).toEqual([
+    ["research-chart", ["yield:0229"]],
+    ["dated-evidence", ["yield:0229"]],
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Return" }));
+  expect(origin).toHaveFocus();
+  expect(write).not.toHaveBeenCalled();
+}, 15000);
+
+it.each([
+  "revocation",
+  "logout",
+])("clears every frame and rejects a late allowed reply after %s", async (event) => {
+  let allow!: (value: boolean) => void;
+  let pending!: AbortSignal;
+  const { grant } = openResearch((_id, _rows, signal) => {
+    pending = signal;
+    return new Promise<boolean>((resolve) => {
+      allow = resolve;
+    });
+  });
+  const preview = await previewWidget("Dated evidence");
+  fireEvent.click(within(preview).getByRole("button", { name: "Open widget" }));
+  expect(pending.aborted).toBe(false);
+  act(() => {
+    if (event === "revocation") grant.abort();
+    else useAuthStore.setState({ user: null });
+  });
+  expect(pending.aborted).toBe(true);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => allow(true));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.body).not.toHaveTextContent("1.840");
+});
+
+it("explains incompatible dates and recovers when widget authorization fails", async () => {
+  const authorize = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValueOnce(false);
+  openResearch(authorize);
+  const preview = await previewWidget("Dated evidence");
+  expect(
+    within(preview).getByRole("button", { name: "Preview Research chart" }),
+  ).toBeDisabled();
+  expect(preview).toHaveTextContent(/multiple observations/i);
+  fireEvent.click(within(preview).getByRole("button", { name: "Open widget" }));
+  await within(preview).findByRole("alert");
+  fireEvent.click(within(preview).getByRole("button", { name: "Open widget" }));
+  await within(preview).findByText(/permission denied/i);
+  expect(screen.queryByRole("dialog", { name: "Dated evidence" })).toBeNull();
+});

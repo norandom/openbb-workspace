@@ -232,3 +232,36 @@
 .qopenbb-explore .explore-record + .explore-record {
   border-top: 1px solid var(--explore-rule);
 }
+
+.qopenbb-explore .explore-research {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(60rem, 96vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--explore-rule);
+  background: var(--explore-panel);
+  color: var(--explore-text);
+}
+.qopenbb-explore .explore-research > * + * {
+  margin-block-start: 8px;
+}
+.qopenbb-explore .explore-research::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+.qopenbb-explore .explore-research details [role="region"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.qopenbb-explore .explore-research table :is(th, td) {
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
+}
+.qopenbb-explore .explore-research table :is(th, td):is(:nth-child(5), :nth-child(8)) {
+  text-align: right;
+}
