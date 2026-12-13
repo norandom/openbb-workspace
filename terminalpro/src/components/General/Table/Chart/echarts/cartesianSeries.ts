@@ -87,8 +87,12 @@ export function applicationSeries(
         const admitted = drawn.rows[params.dataIndex]?.values[column.id];
         if (admitted === null || admitted === undefined || !Number.isFinite(admitted))
           return "";
-        const value = snapshot.rows[params.dataIndex]?.values[column.id];
-        return typeof value === "number" ? String(display.seriesLabel(value)) : "";
+        const row = snapshot.rows[params.dataIndex];
+        const value = row?.values[column.id];
+        return typeof value === "number"
+          ? (display.observationText?.(row.id, column.id) ??
+              String(display.seriesLabel(value)))
+          : "";
       },
     },
     ...(line

@@ -38,7 +38,7 @@ function rowContent(
   if (drawn && admitted.length === 0) return "";
   const lines = admitted.map((column) => {
     const value = row.values[column.id];
-    return `${escapeHtml(column.label)}: ${typeof value === "number" ? escapeHtml(display.tooltipNumber(value)) : "—"}`;
+    return `${escapeHtml(column.label)}: ${typeof value === "number" ? escapeHtml(display.observationText?.(row.id, column.id) ?? display.tooltipNumber(value)) : "—"}`;
   });
   const category = String(display.category(row.category));
   const header = identify ? `${category} (observation ${index + 1})` : category;

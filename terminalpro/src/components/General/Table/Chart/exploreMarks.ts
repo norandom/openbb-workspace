@@ -1,4 +1,5 @@
 import type { BarSeriesOption, EChartsOption, LineSeriesOption } from "echarts";
+import { seriesKey } from "~/lib/exploration/alignment";
 import {
   type MarkBinding,
   reviseSelection,
@@ -7,7 +8,7 @@ import {
 } from "~/lib/exploration/selection";
 import type { ApplicationChartReady } from "./application/applicationChartSessionTypes";
 import { rowMark } from "./ExploreLinks";
-import { seriesKey } from "./exploreProjection";
+import { comparisonMarks } from "./exploreComparisonMarks";
 
 type Cartesian = Extract<ApplicationChartReady, { kind: "cartesian" }>;
 type Series = LineSeriesOption | BarSeriesOption;
@@ -70,6 +71,11 @@ export function projectExploreMarks(
   family: string,
   view: SelectionView,
 ) {
+  if (
+    (ready.kind === "cartesian" || ready.kind === "xy" || ready.kind === "heatmap") &&
+    ready.comparison
+  )
+    return comparisonMarks(ready, ready.comparison, view);
   if (
     ready.kind !== "cartesian" ||
     !["line", "groupedBar", "groupedColumn"].includes(family)

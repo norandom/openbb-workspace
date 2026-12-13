@@ -1,6 +1,7 @@
 import type { ComboChartType } from "../compatibility/comboAssignments";
 import { isFunnelFamily } from "../compatibility/funnelContracts";
 import type { ChartStorageOutput } from "../compatibility/legacyTypes";
+import { projectExploreComparison } from "../exploreComparison";
 import type { ApplicationChartReady } from "./applicationChartSessionTypes";
 import {
   hierarchyContextFor,
@@ -33,6 +34,28 @@ import { projectWaterfallSession } from "./waterfallSessionProjection";
 import { projectXySession } from "./xySessionProjection";
 import { isXyChartFamily } from "./xySessionTypes";
 export function projectApplicationChart(
+  storage: ChartStorageOutput,
+  inputs: ApplicationSessionInputs<ApplicationChartFamily>,
+  state: ApplicationSessionState,
+): SessionResult<ApplicationChartReady> {
+  if (
+    inputs.explorationRows &&
+    isOrdinaryCapture(state.capture) &&
+    ["line", "scatter", "heatmap"].includes(inputs.family)
+  ) {
+    return projectExploreComparison(
+      storage,
+      inputs,
+      state,
+      state.capture,
+      inputs.explorationRows,
+      projectFamily,
+    );
+  }
+  return projectFamily(storage, inputs, state);
+}
+
+function projectFamily(
   storage: ChartStorageOutput,
   inputs: ApplicationSessionInputs<ApplicationChartFamily>,
   state: ApplicationSessionState,

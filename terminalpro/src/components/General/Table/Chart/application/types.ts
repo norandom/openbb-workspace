@@ -130,6 +130,8 @@ export interface TooltipObservation {
 }
 /** Source callbacks retain unformatted raw values; the mapper decides render coercion later. */
 export interface ChartDisplayPolicy {
+  /** Exact source text when a projected row and numerical column identify an observation. */
+  readonly observationText?: (rowId: string, columnId: string) => string | undefined;
   readonly category: (value: ChartDisplayValue) => ChartDisplayValue;
   readonly numericAxis: (value: ChartDisplayValue) => ChartDisplayValue;
   readonly crosshair: (value: ChartDisplayValue) => ChartDisplayValue;

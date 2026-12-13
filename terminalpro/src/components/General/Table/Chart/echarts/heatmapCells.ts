@@ -118,13 +118,12 @@ export function fitHeatmapLabel(
 function cellLabel(
   input: HeatmapMappingInput,
   shape: ReturnType<typeof heatmapGeometry>,
-  value: number,
+  text: string,
 ) {
   const s = input.style.series;
-  if (!s.label.enabled) return;
   const fit = fitHeatmapLabel(
     input,
-    String(input.context.display.seriesLabel(value)),
+    text,
     shape.width - 2 * s.itemPadding,
     shape.height - 2 * s.itemPadding,
   );
@@ -182,7 +181,17 @@ export function heatmapRenderer(input: HeatmapMappingInput, model: HeatmapData) 
         ? "transparent"
         : (scale?.color(value) ??
           input.style.colorRange[Math.floor(input.style.colorRange.length / 2)]);
-    const label = value === undefined ? undefined : cellLabel(input, shape, value);
+    const display = input.context.display;
+    const [x, y] = item.value;
+    const label =
+      value === undefined || !input.style.series.label.enabled
+        ? undefined
+        : cellLabel(
+            input,
+            shape,
+            display.observationText?.(model.y[y].id, model.x[x].id) ??
+              String(display.seriesLabel(value)),
+          );
     return {
       type: "group" as const,
       children: [

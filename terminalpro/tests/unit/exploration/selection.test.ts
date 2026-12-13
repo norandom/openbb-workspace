@@ -58,9 +58,12 @@ describe("exploration selection", () => {
     });
   });
 
-  it("rejects a mark attributed to another originating institution", () => {
+  it.each([
+    { institution: "Synthetic institution" },
+    { frequency: "monthly" },
+  ])("rejects a mark with mismatched source metadata %o", (metadata) => {
     const [first, second] = handoff.inspect.refs;
-    const attributed = { ...first, institution: "Synthetic institution" };
+    const attributed = { ...first, ...metadata };
     const view = open({
       ...opening,
       bindings: [{ ...handoff.inspect, refs: [attributed, second] }],

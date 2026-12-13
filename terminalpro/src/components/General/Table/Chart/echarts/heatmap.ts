@@ -55,7 +55,10 @@ export function heatmapTooltip(input: HeatmapMappingInput, model: HeatmapData) {
       const column = model.x[x];
       const title = escapeHtml(String(input.context.display.legend(row.label)));
       const label = escapeHtml(column.label);
-      const number = escapeHtml(input.context.display.tooltipNumber(value));
+      const display = input.context.display;
+      const number = escapeHtml(
+        display.observationText?.(row.id, column.id) ?? display.tooltipNumber(value),
+      );
       return input.style.application.tooltip.mode === "compact"
         ? `${label}: ${number}`
         : `<strong>${title}</strong><br/>${label}: ${number}`;

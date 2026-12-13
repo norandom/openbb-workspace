@@ -1,6 +1,6 @@
 import type { GridApi } from "ag-grid-community";
 import dayjs from "dayjs";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useWidgetContext } from "~/components/Widget.context";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { formatNumber, formatNumberMagnitude } from "~/lib/utils";
@@ -11,6 +11,7 @@ import { createChartDisplayPolicy } from "../application/financialFormatting";
 import type { IndexColumnDefinition } from "../application/types";
 import { isFunnelFamily } from "../compatibility/funnelContracts";
 import type { RuntimeOptions } from "../compatibility/legacyTypes";
+import { ExploreLinkContext } from "../ExploreLinks";
 import { useAgThemes } from "../themes";
 import { getFiscalPeriodString } from "../utils";
 import { resolveCallerChart } from "./chartInputs";
@@ -21,6 +22,7 @@ import { projectHierarchyThemePalette } from "./hierarchyThemePalette";
 import { dataOnlyOptions, projectCallerTheme } from "./themeInputs";
 
 export function useCallerSessionInputs() {
+  const exploration = useContext(ExploreLinkContext);
   const { widget, widgetFromJSON } = useWidgetContext();
   const { gridState, gridRef } = useAgGridContext();
   const mode = useShallowThemeStore((state) => state.theme);
@@ -98,6 +100,7 @@ export function useCallerSessionInputs() {
       valid: true as const,
       value: {
         ...result.value,
+        explorationRows: exploration?.openingRows,
         family: chartType as ApplicationChartFamily,
         ...(funnel?.valid ? { funnelThemePaint: funnel.value } : {}),
         api,

@@ -3,9 +3,9 @@ import { color } from "echarts";
 import type { SnapshotColumn } from "../compatibility/snapshotTypes";
 import { escapeHtml, fontStyle } from "./cartesianDisplay";
 import { markerDimensions, markerSymbol } from "./cartesianMarkers";
+import type { XyClippedSeriesOption } from "./xyClip";
 import { xyObservations } from "./xyObservations";
 import type { XyDatum, XyMappingInput } from "./xyTypes";
-import type { XyClippedSeriesOption } from "./xyClip";
 import "./xyClip";
 function alpha(value: string, opacity: number): string {
   if (opacity === 1) return value;
@@ -35,10 +35,7 @@ export function xySeries(input: XyMappingInput): ScatterSeriesOption[] {
         symbol: markerSymbol(shape),
         symbolSize: (_value, params) =>
           s.markers.enabled
-            ? markerDimensions(
-                shape,
-                (params.data as unknown as XyDatum).diameter,
-              )
+            ? markerDimensions(shape, (params.data as unknown as XyDatum).diameter)
             : 0,
         symbolOffset: (_value, params) => [
           0,
@@ -61,8 +58,7 @@ export function xySeries(input: XyMappingInput): ScatterSeriesOption[] {
               palette.strokes[index % palette.strokes.length],
             s.strokeOpacity,
           ),
-          borderWidth:
-            o.markerStrokeWidth ?? o.strokeWidth ?? s.markers.strokeWidth,
+          borderWidth: o.markerStrokeWidth ?? o.strokeWidth ?? s.markers.strokeWidth,
           borderType: [...s.lineDash],
           borderCap: "butt",
           ...(s.shadow.enabled
@@ -79,12 +75,12 @@ export function xySeries(input: XyMappingInput): ScatterSeriesOption[] {
           ...fontStyle(s.labels),
           formatter: (p) => {
             const d = p.data as unknown as XyDatum;
-            return String(
-              input.context.display.seriesLabel(
-                input.context.labels === "category"
-                  ? d.metadata.category
-                  : d.metadata.rawY,
-              ),
+            const display = input.context.display;
+            if (input.context.labels === "category")
+              return String(display.seriesLabel(d.metadata.category));
+            return (
+              display.observationText?.(d.metadata.rowId, d.metadata.y.id) ??
+              String(display.seriesLabel(d.metadata.rawY))
             );
           },
         },
@@ -105,8 +101,8 @@ export function xyTooltip(input: XyMappingInput) {
   };
 }
 function pointTooltip(input: XyMappingInput, datum: XyDatum): string {
-  const m = datum.metadata,
-    display = input.context.display;
+  const m = datum.metadata;
+  const display = input.context.display;
   const rows: [SnapshotColumn, number][] = [
     [m.x, m.rawX],
     [m.y, m.rawY],
@@ -117,7 +113,7 @@ function pointTooltip(input: XyMappingInput, datum: XyDatum): string {
     escapeHtml(String(display.category(m.category))),
     ...rows.map(
       ([column, value]) =>
-        `${escapeHtml(column.label)}: ${escapeHtml(String(display.tooltipNumber(value)))}`,
+        `${escapeHtml(column.label)}: ${escapeHtml(String(display.observationText?.(m.rowId, column.id) ?? display.tooltipNumber(value)))}`,
     ),
   ].join("<br/>");
 }

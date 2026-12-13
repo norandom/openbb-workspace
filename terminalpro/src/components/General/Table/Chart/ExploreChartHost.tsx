@@ -17,6 +17,7 @@ import {
   type EChartsHostProps,
 } from "./echarts/EChartsHost";
 import { withExploreNavigator } from "./echarts/navigatorCommand";
+import { comparisonOptions } from "./exploreComparisonOptions";
 import { exploreKeyboardPlan } from "./exploreKeyboardPlan";
 import { bindExploreOptions, projectExploreMarks } from "./exploreMarks";
 
@@ -56,7 +57,9 @@ function useBoundFrame(
     const selected = new Set(inspection?.rows.map((row) => row.ref.rowId));
     const ids = new Map<string, string>();
     const options = bindExploreOptions(
-      rawOptions,
+      ready && "comparison" in plan && plan.comparison
+        ? comparisonOptions(rawOptions, ready, plan.comparison)
+        : rawOptions,
       plan.bySeries,
       (markId) => {
         const id = JSON.stringify([marks.revision, markId]);
@@ -69,7 +72,7 @@ function useBoundFrame(
       revision,
       options: withExploreNavigator(options),
       ids,
-      keyboard: exploreKeyboardPlan(ready, options),
+      keyboard: exploreKeyboardPlan(ready, options, plan.bySeries, marks),
     };
   }, [plan, inspection, rawOptions, ready]);
 }
@@ -100,6 +103,14 @@ const BoundChartHost = forwardRef<
   return (
     <div className="explore-plot">
       <ExploreControls host={host} enabled={Boolean(plan?.marks?.bindings.length)} />
+      {plan && "comparison" in plan && plan.comparison && (
+        <section aria-label="Series alignment">
+          Exact-date alignment · {plan.comparison.frequency} · {plan.comparison.matched}{" "}
+          matched · {plan.comparison.series[0].ref.instrument} only{" "}
+          {plan.comparison.leftOnly} · {plan.comparison.series[1].ref.instrument} only{" "}
+          {plan.comparison.rightOnly}. Original values. No forward fill or rebasing.
+        </section>
+      )}
       {plan?.marks && <ExploreSources bindings={plan.marks.bindings} />}
       <section aria-label="Chart viewport" tabIndex={-1} className="explore-viewport">
         <EChartsHost
@@ -126,7 +137,7 @@ const BoundChartHost = forwardRef<
               links.selectMark(view, inspected, plan.label);
           }}
         />
-        {plan?.reason && (
+        {plan && "reason" in plan && plan.reason && (
           <p
             role="status"
             className="absolute inset-0 flex items-center justify-center p-4"

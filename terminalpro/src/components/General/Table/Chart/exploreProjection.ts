@@ -1,20 +1,6 @@
 import type { ColDef } from "ag-grid-community";
-import type { ObservationRef, SourceRow } from "~/lib/exploration/selection";
-
-export function seriesKey(ref: ObservationRef) {
-  return JSON.stringify([
-    ref.source,
-    ref.dataset,
-    ref.instrument,
-    ref.field,
-    ref.basis,
-    ref.unit,
-    ref.currency,
-    ref.scale,
-    ref.revision,
-    ...(ref.institution ? [ref.institution] : []),
-  ]);
-}
+import { seriesKey } from "~/lib/exploration/alignment";
+import type { SourceRow } from "~/lib/exploration/selection";
 
 const identifiers = [
   ["period", "Period"],
@@ -24,6 +10,7 @@ const identifiers = [
   ["dataset", "Dataset"],
   ["institution", "Originating institution"],
   ["basis", "Basis"],
+  ["frequency", "Frequency"],
   ["unit", "Units"],
   ["currency", "Currency"],
   ["scale", "Scale"],

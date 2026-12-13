@@ -282,3 +282,171 @@ it("binds the keyboard to the pointer datum and keyboard-selectable grid row aft
     }
   }
 }, 15000);
+
+async function openComparison(comparable = false, amounts: readonly string[] = []) {
+  const { paired } = explorationFixtures;
+  const rows = [...paired.left, ...paired.right].map((row, i) => ({
+    ...row,
+    amount: amounts[i] ?? row.amount,
+    ref: {
+      ...(comparable && row.ref.instrument === "GLD" ? paired.left[0].ref : row.ref),
+      instrument: row.ref.instrument,
+      rowId: row.ref.rowId,
+      period: row.ref.period,
+      frequency: paired.frequency,
+    },
+  }));
+  const selection = createSelection({
+    rows,
+    rowIds: rows.map((r) => r.ref.rowId),
+    bindings: [],
+    revision: "compare",
+  });
+  if (selection.status !== "ready") throw Error(selection.reason);
+  render(
+    <Explore
+      selection={selection}
+      title="Comparison"
+      cutoff="2024-03-04 UTC"
+      onClose={() => {}}
+    />,
+  );
+  fireEvent.mouseDown(
+    await screen.findByRole("tab", { name: "Set Up" }, { timeout: 8000 }),
+  );
+  fireEvent.change(await screen.findByRole("combobox", { name: "Add a series" }), {
+    target: { value: "0" },
+  });
+  return rows;
+}
+
+it("adds and removes a comparison and inspects matched dates from the shared gallery", async () => {
+  const rows = await openComparison();
+  const alignment = await screen.findByRole("region", { name: "Series alignment" });
+  expect(alignment).toHaveTextContent("2 matched");
+  expect(alignment).toHaveTextContent("DFII10 only 1");
+  expect(alignment).toHaveTextContent("GLD only 1");
+  expect(plotProps.options.yAxis.map((a: any) => a.name)).toEqual([
+    expect.stringContaining("percent"),
+    expect.stringContaining("USD"),
+  ]);
+  expect(plotProps.options.series.map((s: any) => s.yAxisIndex)).toEqual([0, 1]);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Chart" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Scatter" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.type).toBe("scatter"));
+  const [first, second] = plotProps.options.series[0].data;
+  expect([first.value, second.value]).toEqual([
+    [1.82, 188.25],
+    [1.81, 191],
+  ]);
+  expect(plotProps.options.xAxis[0].min).toBe(1.8093);
+  expect(plotProps.options.xAxis[0].max).toBeGreaterThan(1.82);
+  expect(plotProps.options.yAxis[0].max).toBeGreaterThan(191);
+  expect(plotProps.options.yAxis[0].nameGap).toBeGreaterThan(40);
+  expect(plotProps.keyboardNavigation.series[0].points[1].id).toBe(second.id);
+  act(() => plotProps.onDatumSelect(second.id));
+  const inspector = screen.getByRole("region", { name: "Observation inspector" });
+  expect(
+    within(inspector)
+      .getAllByRole("link")
+      .map((a) => a.getAttribute("href")),
+  ).toEqual([rows[2].sourceLink, rows[5].sourceLink]);
+  fireEvent.click(screen.getByRole("button", { name: "Heatmap" }));
+  await screen.findByText(/heatmap requires/i);
+  expect(plotProps.options.series ?? []).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Line" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Set Up" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Remove GLD/ }));
+  await waitFor(() => expect(plotProps.options.series?.length).toBe(1));
+  expect(screen.queryByRole("region", { name: "Series alignment" })).toBeNull();
+}, 15000);
+
+it("plots compatible instrument-by-date cells with unselectable blanks", async () => {
+  await openComparison(true);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Chart" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Heatmap" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.type).toBe("custom"));
+  const cells = plotProps.options.series[0].data;
+  expect(cells).toHaveLength(8);
+  const geometry = { x: 0, y: 0, width: 400, height: 300 };
+  const text = plotProps.options.series[0]
+    .renderItem(
+      { dataIndex: 0, coordSys: geometry },
+      { coord: () => [150, 75], size: () => [100, 60] },
+    )
+    .children.at(-1).style.text;
+  expect(text).toBe("1.820");
+  expect(plotProps.options.tooltip.formatter({ dataIndex: 1 })).toContain("188.250");
+  expect(cells.filter((c: any) => c.value.length === 2)).toHaveLength(2);
+  expect(plotProps.keyboardNavigation.series[0].points.filter(Boolean)).toHaveLength(6);
+  act(() => plotProps.onDatumSelect(cells.at(-1).id));
+  expect(
+    screen.getByRole("region", { name: "Observation inspector" }),
+  ).toHaveTextContent("gold:0304");
+}, 15000);
+
+it("retains each source amount in labels, tooltips and keyboard descriptions when plotted numbers coincide", async () => {
+  const amounts = [
+    "1.00000000000000001",
+    "0.900",
+    "1.20",
+    "1.00000000000000002",
+    "1.30",
+    "1.200",
+  ];
+  await openComparison(true, amounts);
+  await screen.findByRole("region", { name: "Series alignment" });
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Chart" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Heatmap" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.type).toBe("custom"));
+  const geometry = { x: 0, y: 0, width: 900, height: 300 };
+  for (const [index, amount] of [
+    [0, amounts[0]],
+    [1, amounts[3]],
+    [6, amounts[2]],
+    [7, amounts[5]],
+  ] as const) {
+    const cell = plotProps.options.series[0].renderItem(
+      { dataIndex: index, coordSys: geometry },
+      { coord: () => [350, 75], size: () => [400, 60] },
+    );
+    expect(cell.children.at(-1).style.text).toBe(amount);
+    expect(
+      plotProps.options.tooltip.formatter({ dataIndex: index }).endsWith(`: ${amount}`),
+    ).toBe(true);
+    expect(
+      plotProps.keyboardNavigation.series[0].points[index].label.endsWith(` ${amount}`),
+    ).toBe(true);
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Scatter" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.type).toBe("scatter"));
+  for (const [i, left, right] of [
+    [0, amounts[0], amounts[3]],
+    [1, amounts[2], amounts[5]],
+  ] as const) {
+    const point = plotProps.options.series[0].data[i];
+    const tooltip = plotProps.options.tooltip.formatter({ data: point });
+    expect(tooltip).toContain(`percent: ${left}<br/>`);
+    expect(tooltip.endsWith(`percent: ${right}`)).toBe(true);
+    expect(plotProps.keyboardNavigation.series[0].points[i].label).toBe(
+      [point.metadata.category, `DFII10 percent ${left}`, `GLD percent ${right}`].join(
+        ", ",
+      ),
+    );
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Line" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.type).toBe("line"));
+  for (const [i, amount] of [
+    [0, amounts[2]],
+    [1, amounts[5]],
+  ] as const) {
+    const series = plotProps.options.series[i];
+    expect(series.label.formatter({ dataIndex: 3 })).toBe(amount);
+    expect(
+      plotProps.options.tooltip.formatter({ dataIndex: 3, seriesId: series.id }),
+    ).toMatch(new RegExp(`${amount.replace(".", "\\.")}(?:<|$)`));
+    expect(
+      plotProps.keyboardNavigation.series[i].points[3].label.endsWith(`, ${amount}`),
+    ).toBe(true);
+  }
+}, 15000);

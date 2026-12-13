@@ -123,8 +123,15 @@ export function useExploreLinks(opening: SelectionView) {
     [commit],
   );
   return useMemo(
-    () => ({ ...state, filter, selectRow, selectMark, reconcile }),
-    [state, filter, selectRow, selectMark, reconcile],
+    () => ({
+      ...state,
+      openingRows: opening.rows,
+      filter,
+      selectRow,
+      selectMark,
+      reconcile,
+    }),
+    [state, opening.rows, filter, selectRow, selectMark, reconcile],
   );
 }
 export const ExploreLinkContext = createContext<ReturnType<

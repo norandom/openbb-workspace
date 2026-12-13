@@ -1,6 +1,6 @@
 import { useMemo } from "react";
+import { seriesKey } from "~/lib/exploration/alignment";
 import type { MarkBinding, ObservationRef } from "~/lib/exploration/selection";
-import { seriesKey } from "./exploreProjection";
 
 function describePeriods(periods: Set<string>) {
   const values = [...periods];

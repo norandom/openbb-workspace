@@ -40,6 +40,7 @@ export interface ApplicationSessionInputs<
   readonly address: SessionAddress;
   readonly api: GridApi<Record<string, unknown>> | undefined;
   readonly dataRevision: number;
+  readonly explorationRows?: readonly import("~/lib/exploration/selection").SourceRow[];
   readonly family: F;
   readonly range: ResolvedRange;
   readonly categoryColumnId: string;
@@ -147,6 +148,7 @@ export interface ApplicationSessionReady extends ChartRenderRequest {
   readonly setupProps: Omit<ChartSetupPanelProps, "onEdit">;
   readonly model: ChartModel;
   readonly snapshot: ChartSnapshot;
+  readonly comparison?: import("~/lib/exploration/alignment").SeriesAlignment;
   readonly valueOrigins?: import("./setupTypes").SetupValueOrigins;
 }
 
