@@ -10,6 +10,45 @@ function sourceLink(link: string) {
   }
 }
 
+function ObservationSource({
+  row: { ref, amount, sourceLink: href },
+}: {
+  row: SourceRow;
+}) {
+  const attribution = [
+    ref.source,
+    ref.institution !== ref.source && ref.institution,
+    ref.dataset,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (!href.startsWith("#monitor-evidence/")) {
+    return (
+      <a href={sourceLink(href)} target="_blank" rel="noopener noreferrer">
+        {attribution}
+      </a>
+    );
+  }
+  // A provider can revise a dated value. Keep the evidence within this opening.
+  const expected = `#monitor-evidence/${encodeURIComponent(ref.revision)}/${encodeURIComponent(ref.rowId)}`;
+  if (href !== expected) return <span>{attribution} · Source edition unavailable</span>;
+  return (
+    <>
+      {attribution}
+      <details key={expected}>
+        <summary>Checked observation</summary>
+        <p>
+          {ref.instrument} · {ref.field} · {ref.period} · {amount} {ref.currency}{" "}
+          {ref.unit} · Scale {ref.scale} · {ref.basis}
+        </p>
+        <p>
+          {ref.rowId} · {ref.revision}
+        </p>
+      </details>
+    </>
+  );
+}
+
 function SourceRecord({ row: { ref, amount, sourceLink: href } }: { row: SourceRow }) {
   return (
     <article className="explore-record">
@@ -32,15 +71,7 @@ function SourceRecord({ row: { ref, amount, sourceLink: href } }: { row: SourceR
         </dd>
         <dt>Source</dt>
         <dd>
-          <a href={sourceLink(href)} target="_blank" rel="noopener noreferrer">
-            {[
-              ref.source,
-              ref.institution !== ref.source && ref.institution,
-              ref.dataset,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </a>
+          <ObservationSource row={{ ref, amount, sourceLink: href }} />
         </dd>
         <dt>Row ID</dt>
         <dd>{ref.rowId}</dd>

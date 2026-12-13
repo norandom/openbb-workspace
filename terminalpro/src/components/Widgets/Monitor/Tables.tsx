@@ -1,4 +1,198 @@
+import isEqual from "lodash.isequal";
 import { Fragment, type ReactNode } from "react";
+
+import type { ExploreFrame } from "~/components/General/Table/Chart/ExploreEntry";
+import type { RecipeSource } from "~/lib/exploration/recipe";
+import type { ResearchAccess } from "~/lib/exploration/research";
+import {
+  createSelection,
+  type SourceRow as EvidenceRow,
+} from "~/lib/exploration/selection";
+import { type MonitorRequest, pin } from "~/lib/monitor/contract";
+import { monitorTransport } from "~/lib/monitor/transport";
+import { project } from "./display";
+import { verifiedGuide } from "./guide";
+import { historyPoints, type Point, type Projection } from "./historyOptions";
+import type { Observation } from "./recompute";
+
+function sourceRow(o: Observation, revision: string): EvidenceRow | undefined {
+  const { provider, key, kind } = o.candidate;
+  if (provider !== "fred" && !(provider === "fmp" && kind === "listing")) return;
+  return {
+    ref: {
+      source: provider,
+      institution: o.institution,
+      frequency: o.cadence,
+      dataset: o.operation,
+      instrument: key,
+      field: o.field,
+      period: o.observed,
+      basis: o.basis,
+      unit: o.unit,
+      currency: typeof o.currency === "string" ? o.currency : null,
+      scale: o.scale,
+      revision,
+      rowId: o.key,
+    },
+    amount: o.amount,
+    sourceLink: `#monitor-evidence/${encodeURIComponent(revision)}/${encodeURIComponent(o.key)}`,
+  };
+}
+
+export function monitorOpening(
+  projection: Projection,
+  current: Point,
+  request: MonitorRequest,
+  revision: string,
+) {
+  const { selected, comparison, window } = request;
+  if (!selected || current.display.mark.revision !== revision) return;
+  const rows: EvidenceRow[] = [];
+  const originals = new Map<string, Observation>();
+  for (const { mark, sources } of projection.levels) {
+    if (mark.instrument !== selected && mark.instrument !== comparison) continue;
+    const day = mark.observed.slice(0, 10);
+    if (day < window.start || day > window.end) continue;
+    const [o] = sources;
+    if (mark.revision !== revision || originals.has(o.key)) return;
+    const row = sourceRow(o, revision);
+    if (!row) return;
+    originals.set(o.key, o);
+    rows.push(row);
+  }
+  const { display, id: markId } = current;
+  if (display.sources.some((o) => !isEqual(o, originals.get(o.key)))) return;
+  const ids = new Set(display.sources.map((o) => o.key));
+  const index = new Map(rows.map((r) => [r.ref.rowId, r]));
+  const inputs = [...ids].map((id) => index.get(id)!);
+  const [first, ...rest] = inputs;
+  if (!first) return;
+  const finding = display.finding;
+  const method = finding && { id: finding.method_id, digest: display.guide_sha256 };
+  const exact =
+    finding &&
+    (typeof finding.value === "string"
+      ? finding.value
+      : `${finding.value.numerator}/${finding.value.denominator}`);
+  const derivations =
+    method && finding
+      ? [
+          {
+            markId,
+            method,
+            methodLink: "/docs/market-monitor-methods.md",
+            inputs,
+            formula: finding.expression,
+            substitution: `${display.substitution} · Exact result ${exact}`,
+            result: typeof finding.value === "string" ? finding.value : display.label,
+            check: "passed" as const,
+          },
+        ]
+      : [];
+  const view = createSelection({
+    revision: JSON.stringify([revision, markId]),
+    rows,
+    rowIds: rows.map((r) => r.ref.rowId),
+    bindings: [{ markId, refs: [first.ref, ...rest.map((r) => r.ref)], method }],
+    derivations,
+  });
+  if (view.status !== "ready") return;
+  const inspector = view.inspect({ kind: "inspect", revision: view.revision, markId });
+  if (inspector.status !== "ready") return;
+  return { selection: { ...view, inspector }, originals, index };
+}
+
+export function monitorAccess(
+  opening: NonNullable<ReturnType<typeof monitorOpening>>,
+  role: MonitorRequest["role"],
+  scope: AbortController,
+): ResearchAccess {
+  return {
+    signal: scope.signal,
+    async authorize(_widget, rows, caller) {
+      if (!rows.length || rows.some((r) => !isEqual(r, opening.index.get(r.ref.rowId))))
+        return false;
+      const signal = AbortSignal.any([scope.signal, caller]);
+      if (signal.aborted) return false;
+      const { useAuthStore } = await import("~/lib/state/auth");
+      const owner = useAuthStore.getState().user;
+      const token = () =>
+        useAuthStore.getState().user === owner ? owner?.token : undefined;
+      if (!token()) {
+        scope.abort();
+        return false;
+      }
+      const { resolve } = monitorTransport(token);
+      const candidates = new Map(
+        rows.map(({ ref }) => [
+          ref.instrument,
+          opening.originals.get(ref.rowId)!.candidate,
+        ]),
+      );
+      for (const candidate of candidates.values()) {
+        const result = await resolve(
+          { ...pin, role, text: candidate.identifier, limit: 50 },
+          signal,
+        ).catch((error: Error) => {
+          if (error.message === "access_denied") scope.abort();
+          throw error;
+        });
+        if (signal.aborted) return false;
+        if (!token() || !result.candidates.some((c) => isEqual(c, candidate))) {
+          scope.abort();
+          return false;
+        }
+      }
+      return true;
+    },
+  };
+}
+
+export async function replayMonitor(
+  source: Extract<RecipeSource, { widget: "qopenbb_market_monitor" }>,
+  parent: MonitorRequest,
+  scope: AbortController,
+): Promise<ExploreFrame> {
+  const members = [
+    ...new Set([source.instrument, ...(source.comparison ? [source.comparison] : [])]),
+  ];
+  const { start, end, cutoff } = source;
+  const request: MonitorRequest = {
+    ...parent,
+    role: source.role,
+    selected: source.instrument,
+    comparison: source.comparison,
+    scope: source.comparison ? "comparison" : "history",
+    members,
+    active: members,
+    window: { ...parent.window, start, end, cutoff },
+  };
+  const { useAuthStore } = await import("~/lib/state/auth");
+  const owner = useAuthStore.getState().user;
+  const token = () =>
+    useAuthStore.getState().user === owner ? owner?.token : undefined;
+  const snapshot = await monitorTransport(token).evaluate(request, scope.signal);
+  await verifiedGuide(snapshot.guide_sha256);
+  scope.signal.throwIfAborted();
+  const projection = project(snapshot, "native", request);
+  const mark = historyPoints(projection, request, snapshot.revision).findLast(
+    (p) => p.display.mark.instrument === source.instrument,
+  );
+  const opening = mark && monitorOpening(projection, mark, request, snapshot.revision);
+  if (
+    !token() ||
+    !opening ||
+    members.some((id) => !opening.selection.rows.some((r) => r.ref.instrument === id))
+  )
+    throw Error("The saved observations are unavailable.");
+  return {
+    title: `Explore ${instrumentLabel(source.instrument)}`,
+    cutoff,
+    benchmark: source.comparison ?? undefined,
+    selection: opening.selection,
+    research: monitorAccess(opening, request.role, scope),
+  };
+}
 
 export type MonitorRow = {
   id: string;

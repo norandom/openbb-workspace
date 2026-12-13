@@ -127,7 +127,7 @@ function observations(
     rows.push({
       ref,
       amount: String(value),
-      sourceLink: `https://fred.stlouisfed.org/series/${field}`,
+      sourceLink: `#monitor-evidence/${encodeURIComponent(revision)}/${encodeURIComponent(rowId)}`,
     });
     if (indices.has(index)) ids.push(rowId);
   }

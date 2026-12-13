@@ -1,5 +1,17 @@
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import isEqual from "lodash.isequal";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { ExploreFrame } from "~/components/General/Table/Chart/ExploreEntry";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
+import type { RecipeSource } from "~/lib/exploration/recipe";
 import type { MonitorRequest } from "~/lib/monitor/contract";
 import {
   type Calendars,
@@ -9,7 +21,12 @@ import {
   type Projection,
 } from "./historyOptions";
 import { unitOf } from "./recompute";
-import { instrumentLabel } from "./Tables";
+import {
+  instrumentLabel,
+  monitorAccess,
+  monitorOpening,
+  replayMonitor,
+} from "./Tables";
 import "./history.css";
 
 type Props = { points: Point[]; current: Point; select: (id: string) => void };
@@ -93,7 +110,8 @@ function Chart({
   current,
   select,
   calendars,
-}: Props & { calendars: Calendars }) {
+  entry,
+}: Props & { calendars: Calendars; entry?: ReactNode }) {
   const [failed, setFailed] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const [dark, setDark] = useState(false);
@@ -123,14 +141,21 @@ function Chart({
           {instrumentLabel(display.mark.instrument)} {display.label} {display.unit}
         </strong>
         <span>Inspected · {display.mark.observed}</span>
+        {entry}
       </div>
-      {labels.length > 1 && (
+      {(entry || labels.length > 1) && (
         <div>
-          {labels.map((id, i) => (
-            <span key={id}>
-              {i ? "┄" : "━"} {instrumentLabel(id)}
-            </span>
-          ))}
+          {labels.map((id, i) => {
+            const o = points
+              .find((p) => p.display.mark.instrument === id)!
+              .display.sources.at(-1)!;
+            return (
+              <span key={id}>
+                {i ? "┄" : "━"} {instrumentLabel(id)}{" "}
+                {entry && [o.provider, o.institution, unitOf(o), o.basis].join(" · ")}
+              </span>
+            );
+          })}
         </div>
       )}
       {failed || !options ? (
@@ -154,6 +179,165 @@ function Chart({
   );
 }
 
+type EntryProps = {
+  frame: ExploreFrame;
+  source: Extract<RecipeSource, { widget: "qopenbb_market_monitor" }>;
+  history: boolean;
+  request: MonitorRequest;
+};
+function captureReturn() {
+  const button = document.activeElement;
+  const surface = button?.closest(".monitor-surface");
+  const offsets = Array.from(
+    surface?.querySelectorAll<HTMLElement>(".monitor-table,.monitor-body") ?? [],
+    (node) => ({ node, top: node.scrollTop, left: node.scrollLeft }),
+  );
+  return () => {
+    if (button instanceof HTMLElement && button.isConnected)
+      button.focus({ preventScroll: true });
+    for (const { node, top, left } of offsets) {
+      node.scrollTop = top;
+      node.scrollLeft = left;
+    }
+  };
+}
+const Entry = lazy(async () => {
+  const { ExploreEntry, useReopenSource } = await import(
+    "~/components/General/Table/Chart/ExploreEntry"
+  );
+  function HistoryEntry({ frame, source, request }: EntryProps) {
+    const saved = useReopenSource();
+    const target =
+      saved?.widget === source.widget && saved.role === source.role ? saved : undefined;
+    const different = target && !isEqual(target, source) ? target : undefined;
+    const [replay, set] = useState<{
+      target: typeof different;
+      parent: AbortSignal;
+      frame?: ExploreFrame;
+      error?: string;
+    }>();
+    const parent = frame.research.signal;
+    useEffect(() => {
+      if (!different) {
+        set(undefined);
+        return;
+      }
+      const scope = new AbortController();
+      const clear = () => scope.abort();
+      parent.addEventListener("abort", clear);
+      if (!parent.aborted)
+        replayMonitor(different, request, scope).then(
+          (frame) => {
+            if (!scope.signal.aborted) set({ target: different, parent, frame });
+          },
+          () => {
+            if (!scope.signal.aborted)
+              set({
+                target: different,
+                parent,
+                error: "The saved observations are unavailable.",
+              });
+          },
+        );
+      return () => {
+        parent.removeEventListener("abort", clear);
+        clear();
+      };
+    }, [different, request, parent]);
+    if (different) {
+      if (replay?.target !== different || replay.parent !== parent)
+        return <span role="status">Loading saved observations…</span>;
+      if (!replay.frame || parent.aborted)
+        return (
+          <span role="alert">
+            {replay.error ?? "The saved observations are unavailable."}
+          </span>
+        );
+      return (
+        <ExploreEntry
+          frame={replay.frame}
+          source={different}
+          savedTarget
+          captureReturn={captureReturn}
+        />
+      );
+    }
+    return (
+      <ExploreEntry
+        frame={frame}
+        source={source}
+        savedTarget={!!target}
+        captureReturn={captureReturn}
+      />
+    );
+  }
+  return {
+    default: (props: EntryProps) =>
+      props.history ? (
+        <HistoryEntry {...props} />
+      ) : (
+        <ExploreEntry
+          frame={props.frame}
+          source={props.source}
+          captureReturn={captureReturn}
+        />
+      ),
+  };
+});
+
+function useEntries(
+  projection: Projection,
+  current: Point | undefined,
+  request: MonitorRequest,
+  revision: string,
+  enabled: boolean,
+) {
+  const opening = useMemo(
+    () =>
+      enabled && current
+        ? monitorOpening(projection, current, request, revision)
+        : undefined,
+    [enabled, projection, current, request, revision],
+  );
+  const [grant, setGrant] = useState<{
+    opening: NonNullable<typeof opening>;
+    research: ExploreFrame["research"];
+  }>();
+  useLayoutEffect(() => {
+    if (!opening) {
+      setGrant(undefined);
+      return;
+    }
+    const scope = new AbortController();
+    setGrant({ opening, research: monitorAccess(opening, request.role, scope) });
+    return () => scope.abort();
+  }, [opening, request.role]);
+  if (!opening || grant?.opening !== opening || !request.selected) return {};
+  const { start, end, cutoff } = request.window;
+  const source = {
+    widget: "qopenbb_market_monitor" as const,
+    role: request.role,
+    instrument: request.selected,
+    comparison: request.comparison,
+    start,
+    end,
+    cutoff,
+  };
+  const frame = {
+    title: `Explore ${instrumentLabel(request.selected)}`,
+    cutoff,
+    benchmark: request.comparison ?? undefined,
+    selection: opening.selection,
+    research: grant.research,
+  };
+  const entry = (history: boolean) => (
+    <Suspense fallback={null}>
+      <Entry history={history} source={source} frame={frame} request={request} />
+    </Suspense>
+  );
+  return { history: entry(true), row: entry(false) };
+}
+
 const noCalendars: Calendars = [];
 export function useHistory(
   projection: Projection,
@@ -162,7 +346,7 @@ export function useHistory(
   calendars: Calendars = noCalendars,
   onPick?: (display: Point["display"]) => void,
   controlled?: Point["display"],
-  _explore = false,
+  explore = false,
 ) {
   const points = useMemo(
     () => historyPoints(projection, request, revision),
@@ -183,6 +367,7 @@ export function useHistory(
       else pick(id);
     }
   }
+  const entries = useEntries(projection, current, request, revision, explore);
   if (!current)
     return {
       history: <p>No checked history available.</p>,
@@ -191,8 +376,10 @@ export function useHistory(
     };
   const props = { points, current, select };
   return {
-    rowExplore: null as ReactNode,
-    history: <Chart calendars={calendars} key={revision} {...props} />,
+    rowExplore: entries.row,
+    history: (
+      <Chart entry={entries.history} calendars={calendars} key={revision} {...props} />
+    ),
     source: <Sources {...props} />,
     inspected: current.display,
   };
