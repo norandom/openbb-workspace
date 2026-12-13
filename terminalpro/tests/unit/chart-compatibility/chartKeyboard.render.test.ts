@@ -1,11 +1,22 @@
-import { init, type EChartsType } from "echarts";
+import { init } from "echarts";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   groupedBarBounds,
   groupedBarSeriesGeometry,
 } from "../../../src/components/General/Table/Chart/echarts/chartKeyboardGeometry";
-import type { GroupedBarKeyboardPlan } from "../../../src/components/General/Table/Chart/echarts/chartKeyboardTypes";
+import type {
+  ChartKeyboardRect,
+  GroupedBarKeyboardPlan,
+} from "../../../src/components/General/Table/Chart/echarts/chartKeyboardTypes";
 import { createLifecycleKeyboard } from "../../../src/components/General/Table/Chart/echarts/lifecycleKeyboard";
+
+interface PaintedChart {
+  getModel(): {
+    queryComponents(filter: { mainType: string; id: string }): {
+      getData(): { getItemGraphicEl(index: number): { shape: ChartKeyboardRect } };
+    }[];
+  };
+}
 
 beforeEach(() =>
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
@@ -67,9 +78,7 @@ it("shows the native HTML tooltip for a keyboard-focused series through the publ
   try {
     chart.setOption(options);
     binding.rendered(chart, { options, revision: 1, keyboardNavigation: plan });
-    const plot = container.querySelector<HTMLElement>(
-      '[data-chart-keyboard="plot"]',
-    )!;
+    const plot = container.querySelector<HTMLElement>('[data-chart-keyboard="plot"]')!;
     plot.focus();
     expect(container.querySelector(".keyboard-tooltip")?.textContent).toBe(
       "Peter/TM/60",
@@ -122,9 +131,7 @@ it("matches native bar graphic bounds after legend filtering and resize using on
     })),
   });
   function check(selected: Record<string, boolean>) {
-    for (const series of plan.series.filter(
-      (s) => selected[s.name] !== false,
-    )) {
+    for (const series of plan.series.filter((s) => selected[s.name] !== false)) {
       for (let index = 0; index < plan.categories.length; index++) {
         const bounds = groupedBarBounds(
           plan,
@@ -134,15 +141,13 @@ it("matches native bar graphic bounds after legend filtering and resize using on
           (finder, value) => chart.convertToPixel(finder, value) as number,
         );
         // The independent oracle is the native painted rectangle, not another geometry helper.
-        const model = (chart as EChartsType & { getModel(): any })
+        const model = (chart as unknown as PaintedChart)
           .getModel()
           .queryComponents({ mainType: "series", id: series.id })[0];
         const shape = model.getData().getItemGraphicEl(index).shape;
         expect(bounds?.x).toBeCloseTo(shape.x);
         expect(bounds?.width).toBeCloseTo(shape.width);
-        expect(bounds?.y).toBeCloseTo(
-          Math.min(shape.y, shape.y + shape.height),
-        );
+        expect(bounds?.y).toBeCloseTo(Math.min(shape.y, shape.y + shape.height));
         expect(bounds?.height).toBeCloseTo(Math.abs(shape.height));
       }
     }
@@ -157,5 +162,106 @@ it("matches native bar graphic bounds after legend filtering and resize using on
     check({});
   } finally {
     chart.dispose();
+  }
+});
+
+it("activates only a visible linked datum by its current rendered ID across zoom, legend and revision changes", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const chart = init(container, undefined, {
+    renderer: "svg",
+    width: 600,
+    height: 400,
+  });
+  const select = vi.fn();
+  const binding = createLifecycleKeyboard({
+    container,
+    isActive: () => true,
+    fail: (error) => {
+      throw error;
+    },
+  });
+  const draw = (revision: number, mismatched = false) => {
+    const points = [0, 1, 2, 3, 4].map((x) => ({
+      id: `${revision}/${x}`,
+      x,
+      label: `Observation ${x}`,
+    }));
+    const options = {
+      xAxis: { type: "value" as const, min: 0, max: 4 },
+      yAxis: { type: "value" as const },
+      dataZoom: [
+        {
+          type: "inside" as const,
+          id: "openbb-navigator",
+          filterMode: "filter" as const,
+        },
+      ],
+      tooltip: {
+        trigger: "item" as const,
+        renderMode: "html" as const,
+        className: "linked-tooltip",
+        formatter: (item: any) => item.data.id,
+      },
+      legend: { data: ["Rates"] },
+      series: [
+        {
+          id: "rates",
+          name: "Rates",
+          type: "line" as const,
+          data: points.map(({ id, x }) => ({
+            id: mismatched ? "different" : id,
+            value: [x, x],
+          })),
+        },
+      ],
+    };
+    chart.setOption(options, { notMerge: true });
+    binding.rendered(chart, {
+      options,
+      revision,
+      onDatumSelect: select,
+      keyboardNavigation: {
+        kind: "linked-cartesian",
+        label: "Observations",
+        series: [{ id: "rates", name: "Rates", points }],
+      },
+    });
+  };
+  try {
+    draw(1);
+    const plot = container.querySelector<HTMLElement>('[data-chart-keyboard="plot"]')!;
+    const press = (key: string, ctrlKey = false) =>
+      plot.dispatchEvent(
+        new KeyboardEvent("keydown", { key, ctrlKey, cancelable: true }),
+      );
+    plot.focus();
+    press("ArrowRight");
+    press("Enter");
+    expect(select).toHaveBeenLastCalledWith("1/1");
+    chart.dispatchAction({ type: "dataZoom", start: 50, end: 100 });
+    press(" ");
+    expect(select).toHaveBeenLastCalledWith("1/2");
+    expect(container.querySelector(".linked-tooltip")?.textContent).toBe("1/2");
+    select.mockClear();
+    expect(press("Enter", true)).toBe(true);
+    chart.dispatchAction({ type: "legendToggleSelect", name: "Rates" });
+    press("Enter");
+    expect(select).not.toHaveBeenCalled();
+    draw(2);
+    press(" ");
+    expect(select.mock.lastCall?.[0]).toMatch(/^2\//);
+    select.mockClear();
+    draw(3, true);
+    press("Enter");
+    expect(select).not.toHaveBeenCalled();
+    binding.dispose();
+    select.mockClear();
+    press("Enter");
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    binding.dispose();
+    chart.dispose();
+    container.remove();
   }
 });

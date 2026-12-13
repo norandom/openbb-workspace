@@ -17,6 +17,7 @@ import {
   type EChartsHostProps,
 } from "./echarts/EChartsHost";
 import { withExploreNavigator } from "./echarts/navigatorCommand";
+import { exploreKeyboardPlan } from "./exploreKeyboardPlan";
 import { bindExploreOptions, projectExploreMarks } from "./exploreMarks";
 
 interface Props extends EChartsHostProps {
@@ -44,6 +45,7 @@ function useBoundFrame(
   plan: ReturnType<typeof projectExploreMarks> | undefined,
   inspection: NonNullable<ContextType<typeof ExploreLinkContext>>["inspection"],
   rawOptions: EChartsHostProps["options"],
+  ready: ApplicationChartReady | undefined,
 ) {
   // Selection paint also advances the host's monotonic revision within this mount.
   const sequence = useRef(0);
@@ -63,8 +65,13 @@ function useBoundFrame(
       },
       selected,
     );
-    return { revision, options: withExploreNavigator(options), ids };
-  }, [plan, inspection, rawOptions]);
+    return {
+      revision,
+      options: withExploreNavigator(options),
+      ids,
+      keyboard: exploreKeyboardPlan(ready, options),
+    };
+  }, [plan, inspection, rawOptions, ready]);
 }
 
 const BoundChartHost = forwardRef<
@@ -89,7 +96,7 @@ const BoundChartHost = forwardRef<
   }, [plan, view, reconcile]);
   const host = useRef<EChartsHostHandle>(null);
   const combined = useComposeRefs(ref, host);
-  const frame = useBoundFrame(plan, links.inspection, props.options);
+  const frame = useBoundFrame(plan, links.inspection, props.options, ready);
   return (
     <div className="explore-plot">
       <ExploreControls host={host} enabled={Boolean(plan?.marks?.bindings.length)} />
@@ -99,6 +106,7 @@ const BoundChartHost = forwardRef<
           {...props}
           options={frame.options}
           revision={frame.revision}
+          keyboardNavigation={frame.keyboard}
           ref={combined}
           projectLegendSelection={undefined}
           projectNavigationWindow={undefined}

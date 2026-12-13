@@ -246,3 +246,39 @@ it("exposes plotted series provenance and keeps the selected rows during navigat
     document.activeElement as HTMLElement,
   );
 }, 15000);
+
+it("binds the keyboard to the pointer datum and keyboard-selectable grid row after sorting and family changes", async () => {
+  render(<Parent />);
+  fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+  await waitFor(() => expect(plotProps.options.series?.[0]?.data?.length).toBe(2));
+  const grid = screen.getByRole("grid");
+  const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+  act(() => api.applyColumnState({ state: [{ colId: "rowId", sort: "desc" }] }));
+  for (const family of ["Line", "Grouped Bar", "Grouped Column"]) {
+    if (family !== "Line")
+      fireEvent.click(screen.getByRole("button", { name: family }));
+    await screen.findByRole("button", { name: `${family}. Selected` });
+    await waitFor(() => {
+      const cursor = plotProps.keyboardNavigation?.series[0]?.points?.[0];
+      expect(cursor?.id).toBeTruthy();
+      expect(cursor?.id).toBe(plotProps.options.series[0].data[0].id);
+    });
+    act(() => plotProps.onDatumSelect(plotProps.options.series[0].data[0].id));
+    const inspector = screen.getByRole("region", { name: "Observation inspector" });
+    expect(inspector).toHaveTextContent("yield:0229-alt");
+    for (const [rowId, key] of [
+      ["yield:0229", "Enter"],
+      ["yield:0229-alt", " "],
+    ]) {
+      const cell = grid.querySelector<HTMLElement>(
+        `[row-id="${rowId}"] [role="gridcell"]`,
+      )!;
+      cell.focus();
+      fireEvent.keyDown(cell, { key });
+      await waitFor(() =>
+        expect(api.getSelectedRows().map((r) => r.rowId)).toEqual([rowId]),
+      );
+      expect(inspector).toHaveTextContent(rowId);
+    }
+  }
+}, 15000);

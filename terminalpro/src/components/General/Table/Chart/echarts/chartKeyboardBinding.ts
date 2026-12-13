@@ -1,18 +1,20 @@
 import { groupedBarBounds } from "./chartKeyboardGeometry";
 import type {
   ChartKeyboardBinding,
+  ChartKeyboardPlan,
   ChartKeyboardPorts,
-  GroupedBarKeyboardPlan,
 } from "./chartKeyboardTypes";
+import { linkedKeyboardCursor } from "./linkedKeyboardCursor";
 
 /** The plot owns one tab stop; renderer state remains behind the lifecycle's narrow ports. */
 export function createChartKeyboardBinding(
   ports: ChartKeyboardPorts,
 ): ChartKeyboardBinding {
-  let plan: GroupedBarKeyboardPlan | undefined;
+  let plan: ChartKeyboardPlan | undefined;
   let scope: string | undefined;
   let seriesId: string | undefined;
   let category = 0;
+  let highlightedId: string | undefined;
   let plot: HTMLDivElement | undefined;
   let outline: HTMLDivElement | undefined;
   let announcement: HTMLDivElement | undefined;
@@ -28,19 +30,50 @@ export function createChartKeyboardBinding(
   }
 
   function clear(): void {
+    highlightedId = undefined;
     if (outline) outline.hidden = true;
     ports.clear();
   }
 
   function visible() {
+    if (plan?.kind !== "grouped-bar") return [];
     const selected = ports.readSelected();
-    return (
-      plan?.series.filter((series) => selected[series.name] !== false) ?? []
+    return plan.series.filter((series) => selected[series.name] !== false);
+  }
+
+  function paintLinked(key?: string): void {
+    if (plan?.kind !== "linked-cartesian" || !plot || !outline) return;
+    const cursor = linkedKeyboardCursor(
+      plan,
+      seriesId,
+      category,
+      ports.readSelected(),
+      ports.readWindow?.(),
+      key,
     );
+    const focused = document.activeElement === plot;
+    const label = `${plan.label}: ${cursor?.point.label ?? "No visible data"}`;
+    plot.setAttribute("aria-label", label);
+    if (announcement) announcement.textContent = focused ? label : "";
+    outline.hidden = true;
+    highlightedId = undefined;
+    if (!focused) return;
+    if (!cursor) {
+      clear();
+      return;
+    }
+    seriesId = cursor.seriesId;
+    category = cursor.index;
+    const renderedId = ports.highlight(cursor.seriesId, cursor.index);
+    if (renderedId === cursor.point.id) highlightedId = renderedId;
   }
 
   function paint(): void {
     if (!plan || !plot || !outline) return;
+    if (plan.kind === "linked-cartesian") {
+      paintLinked();
+      return;
+    }
     const series = visible();
     const active = series.find((item) => item.id === seriesId) ?? series[0];
     seriesId = active?.id;
@@ -80,20 +113,32 @@ export function createChartKeyboardBinding(
       boxShadow: `0 0 0 ${plan.focus.borderWidth * 2}px ${plan.focus.backgroundColor}`,
     });
     outline.hidden = false;
-    ports.highlight(active.id, category);
+    highlightedId = ports.highlight(active.id, category);
   }
 
   function keydown(event: KeyboardEvent): void {
+    if (
+      event.target !== plot ||
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
+      invoke(() => {
+        if (document.activeElement === plot && highlightedId)
+          ports.selectDatum?.(highlightedId);
+      });
       return;
     }
-    if (
-      !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
-    )
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key))
       return;
     event.preventDefault();
     invoke(() => {
+      if (plan?.kind === "linked-cartesian") return paintLinked(event.key);
       if (event.key === "ArrowLeft") category--;
       if (event.key === "ArrowRight") category++;
       const series = visible();
@@ -177,7 +222,7 @@ export function createChartKeyboardBinding(
   }
 
   function sync(
-    next: GroupedBarKeyboardPlan | undefined,
+    next: ChartKeyboardPlan | undefined,
     nextScope: string | undefined,
   ): void {
     if (disposed) return;
@@ -193,6 +238,16 @@ export function createChartKeyboardBinding(
       return;
     }
     ensure();
+    const linked = plan.kind === "linked-cartesian";
+    plot?.setAttribute("role", linked ? "application" : "img");
+    if (plot) plot.style.outline = linked ? "" : "none";
+    if (linked)
+      plot?.setAttribute(
+        "aria-description",
+        "Use the arrow keys to highlight an observation. Press Enter or Space to inspect it.",
+      );
+    else plot?.removeAttribute("aria-description");
+    highlightedId = undefined;
     paint();
   }
 
@@ -206,5 +261,5 @@ export function createChartKeyboardBinding(
       remove();
     }
   }
-  return { sync, clear, dispose };
+  return { sync, clear, dispose, refresh: () => invoke(paint) };
 }

@@ -14,6 +14,18 @@ export function createLifecycleKeyboard(ports: KeyboardLifecyclePorts) {
   let instance: ECharts | undefined;
   let originalPosition: string | undefined;
   let scope: string | undefined;
+  let selectDatum: ChartRenderRequest["onDatumSelect"];
+  let listening = false;
+  const refresh = () => binding?.refresh();
+
+  function listen(chart: ECharts, enabled: boolean) {
+    if (enabled === listening) return;
+    for (const event of ["datazoom", "legendselectchanged"]) {
+      if (enabled) chart.on(event, refresh);
+      else chart.off(event, refresh);
+    }
+    listening = enabled;
+  }
 
   function ensure(chart: ECharts): ChartKeyboardBinding {
     if (
@@ -31,22 +43,41 @@ export function createLifecycleKeyboard(ports: KeyboardLifecyclePorts) {
         const legends = (chart.getOption() as EChartsOption).legend;
         return (Array.isArray(legends) ? legends[0] : legends)?.selected ?? {};
       },
-      convertToPixel: (finder, value) =>
-        chart.convertToPixel(finder, value) as number,
+      selectDatum: (id) => selectDatum?.(id),
+      readWindow: () => {
+        const zooms = (chart.getOption() as EChartsOption).dataZoom;
+        const zoom = (Array.isArray(zooms) ? zooms : [zooms]).find(
+          (item) => item?.id === "openbb-navigator",
+        );
+        if (typeof zoom?.startValue !== "number" || typeof zoom.endValue !== "number")
+          return;
+        return {
+          min: zoom.startValue,
+          max: zoom.endValue,
+          clipsBars: zoom.filterMode === "none",
+        };
+      },
+      convertToPixel: (finder, value) => chart.convertToPixel(finder, value) as number,
       clear: () => {
         chart.dispatchAction({ type: "downplay" });
         chart.dispatchAction({ type: "hideTip" });
       },
       highlight: (seriesId, dataIndex) => {
         const series = (chart.getOption() as EChartsOption).series;
-        const seriesIndex = (
-          Array.isArray(series) ? series : [series]
-        ).findIndex((item) => item?.id === seriesId);
-        if (seriesIndex < 0)
-          throw new Error("Chart keyboard series is unavailable");
+        const items = Array.isArray(series) ? series : [series];
+        const seriesIndex = items.findIndex((item) => item?.id === seriesId);
+        if (seriesIndex < 0) throw new Error("Chart keyboard series is unavailable");
         chart.dispatchAction({ type: "downplay" });
         chart.dispatchAction({ type: "highlight", seriesId, dataIndex });
         chart.dispatchAction({ type: "showTip", seriesIndex, dataIndex });
+        const item = items[seriesIndex];
+        const datum = item && "data" in item && item.data?.[dataIndex];
+        return datum &&
+          typeof datum === "object" &&
+          "id" in datum &&
+          typeof datum.id === "string"
+          ? datum.id
+          : undefined;
       },
     });
     return binding;
@@ -54,12 +85,16 @@ export function createLifecycleKeyboard(ports: KeyboardLifecyclePorts) {
 
   function rendered(chart: ECharts, request: ChartRenderRequest): void {
     if (!request.keyboardNavigation && !binding) return;
+    selectDatum = request.onDatumSelect;
+    listen(chart, request.keyboardNavigation?.kind === "linked-cartesian");
     scope = request.legendScope;
     ensure(chart).sync(request.keyboardNavigation, request.legendScope);
   }
 
   function dispose(): void {
     const previous = binding;
+    if (instance) listen(instance, false);
+    selectDatum = undefined;
     binding = undefined;
     instance = undefined;
     try {

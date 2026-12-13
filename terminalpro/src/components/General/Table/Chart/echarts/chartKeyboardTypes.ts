@@ -23,6 +23,27 @@ export interface GroupedBarKeyboardPlan {
     readonly borderWidth: number;
   };
 }
+export interface LinkedKeyboardPoint {
+  readonly id: string;
+  readonly x: number;
+  readonly label: string;
+}
+export interface LinkedKeyboardPlan {
+  readonly kind: "linked-cartesian";
+  readonly label: string;
+  readonly horizontalBars?: boolean;
+  readonly series: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly points: readonly (LinkedKeyboardPoint | null)[];
+  }[];
+}
+export type ChartKeyboardPlan = GroupedBarKeyboardPlan | LinkedKeyboardPlan;
+export interface KeyboardWindow {
+  readonly min: number;
+  readonly max: number;
+  readonly clipsBars: boolean;
+}
 export interface ChartKeyboardRect {
   readonly x: number;
   readonly y: number;
@@ -42,15 +63,15 @@ export interface ChartKeyboardPorts {
   readonly isActive: () => boolean;
   readonly readSelected: () => Readonly<Record<string, boolean>>;
   readonly convertToPixel: ChartCoordinateConversion;
-  readonly highlight: (seriesId: string, dataIndex: number) => void;
+  readonly readWindow?: () => KeyboardWindow | undefined;
+  readonly selectDatum?: (id: string) => void;
+  readonly highlight: (seriesId: string, dataIndex: number) => string | undefined;
   readonly clear: () => void;
   readonly fail: (error: unknown) => void;
 }
 export interface ChartKeyboardBinding {
-  sync(
-    plan: GroupedBarKeyboardPlan | undefined,
-    scope: string | undefined,
-  ): void;
+  sync(plan: ChartKeyboardPlan | undefined, scope: string | undefined): void;
+  refresh(): void;
   clear(): void;
   dispose(): void;
 }

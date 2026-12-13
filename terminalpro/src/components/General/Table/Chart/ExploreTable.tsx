@@ -1,4 +1,4 @@
-import type { GetRowIdParams } from "ag-grid-community";
+import type { GetRowIdParams, SuppressKeyboardEventParams } from "ag-grid-community";
 import {
   type ReactNode,
   useCallback,
@@ -31,7 +31,25 @@ const tableProps = {
   suppressExcelExport: true,
   getRowId: ({ data }: GetRowIdParams) => data.rowId,
 };
+function activatesSourceRow(event: Event | null | undefined) {
+  return (
+    event instanceof KeyboardEvent &&
+    (event.key === "Enter" || event.key === " ") &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.metaKey &&
+    event.target instanceof HTMLElement &&
+    event.target.getAttribute("role") === "gridcell"
+  );
+}
+
 const defaultColDef = {
+  suppressKeyboardEvent: ({ editing, event }: SuppressKeyboardEventParams) => {
+    if (editing || !activatesSourceRow(event)) return false;
+    event.preventDefault();
+    return true;
+  },
   sortable: true,
   filter: true,
   minWidth: 90,
@@ -199,6 +217,10 @@ function ExplorePanes({
                 {...tableProps}
                 onFilterChanged={({ api }) => links.filter(api)}
                 onSortChanged={({ api }) => links.filter(api)}
+                onCellKeyDown={({ event, node }) => {
+                  if (!activatesSourceRow(event) || node.id === undefined) return;
+                  links.selectRow(links.view, node.id);
+                }}
                 onRowClicked={({ node }) => {
                   if (node.id !== undefined) links.selectRow(links.view, node.id);
                 }}

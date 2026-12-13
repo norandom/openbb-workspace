@@ -1,5 +1,5 @@
 import type { EChartsOption } from "echarts";
-import type { GroupedBarKeyboardPlan } from "./chartKeyboardTypes";
+import type { ChartKeyboardPlan } from "./chartKeyboardTypes";
 import type { ChartPointerPlan } from "./chartPointerTypes";
 import type { PieLegendPagination } from "./pieLegendTypes";
 
@@ -12,7 +12,7 @@ export interface ChartRenderRequest {
   /** Paired with projectLegendSelection; stable across render revisions, reset per session/family. */
   readonly legendScope?: string;
   readonly legendPagination?: PieLegendPagination;
-  readonly keyboardNavigation?: GroupedBarKeyboardPlan;
+  readonly keyboardNavigation?: ChartKeyboardPlan;
   readonly hierarchyHover?: import("./hierarchyHoverTypes").HierarchyHoverPlan;
   /** Keys equal main-series names/IDs. The callback closes over immutable current inputs. */
   readonly projectLegendSelection?: (
