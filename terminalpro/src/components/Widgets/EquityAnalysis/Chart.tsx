@@ -1,112 +1,302 @@
-import { Fragment } from "react";
-
+import "../Monitor/termChart.css";
+import type { BarSeriesOption, EChartsOption } from "echarts";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import {
+  ExploreControls,
+  ExplorePanelContext,
+} from "~/components/General/Table/Chart/ExploreControls";
+import type { LinkedKeyboardPlan } from "~/components/General/Table/Chart/echarts/chartKeyboardTypes";
+import {
+  EChartsHost,
+  type EChartsHostHandle,
+} from "~/components/General/Table/Chart/echarts/EChartsHost";
+import { withExploreNavigator } from "~/components/General/Table/Chart/echarts/navigatorCommand";
+import type { SourceRow } from "~/lib/exploration/selection";
+import { specialistSelection } from "~/lib/exploration/specialist";
 import type { AnnualEvidence } from "./annualEvidence";
 
+const Entry = lazy(async () => ({
+  default: (await import("~/components/General/Table/Chart/SpecialistEntry"))
+    .SpecialistEntry,
+}));
 type Point = {
   year: number;
   label?: string;
   provider: number | null;
   report: number | null;
 };
-
-const amounts = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
-
-function formatAmount(value: number) {
-  if (value && Math.abs(value) < 1e-8) return value.toExponential(3).replace("-", "−");
-  return amounts.format(value).replace("-", "−");
-}
-
-export default function Chart({
-  points,
-  unit,
-  single,
-}: {
-  evidence?: AnnualEvidence;
-  activeIndex?: number;
-  onInspect?: (index: number) => void;
+type Props = {
   points: Point[];
   unit: string;
   single?: boolean;
-}) {
-  const values = points.flatMap(({ provider, report }) =>
-    [provider, report].filter((v): v is number => v !== null),
-  );
-  const low = Math.min(0, ...values);
-  const high = Math.max(0, ...values);
-  const span = high - low || 1;
-  const step = 10 ** (Math.floor(Math.log10(span)) - 1);
-  const tick = Math.ceil(span / (4 * step)) * step;
-  const top = Math.ceil(high / tick) || Number(low === 0);
-  const bottom = Math.floor(low / tick);
-  const scale = 136 / ((top - bottom) * tick);
-  const zero = 23 + top * tick * scale;
-  const ticks = Array.from(
-    { length: top - bottom + 1 },
-    (_, index) => (bottom + index) * tick,
-  );
+  evidence?: AnnualEvidence;
+  activeIndex?: number;
+  onInspect?: (index: number) => void;
+};
+type Period = { point: Point; index: number; provider?: SourceRow; report?: SourceRow };
+type Side = "provider" | "report";
 
+function project({ points, unit, evidence }: Props) {
+  const periods: Period[] = points.map((point, index) => ({ point, index }));
+  if (!evidence || !specialistSelection(evidence.rows, evidence.source)) return;
+  const [currency, magnitude] = unit.split(" ");
+  const scale = magnitude === "million" ? 1e6 : magnitude === "billion" ? 1e9 : 0;
+  if (!scale) return;
+  for (const row of evidence.rows) {
+    const { ref } = row;
+    const period = periods.find(({ point }) =>
+      point.label
+        ? point.label === ref.period
+        : String(point.year) === ref.period.slice(0, 4),
+    );
+    const historical = evidence.source.edition === "historical";
+    const side: Side = ref.dataset === "annual report" ? "report" : "provider";
+    const dataset = historical ? "frozen annual statement" : "live annual statement";
+    if (
+      !period ||
+      period[side] ||
+      ref.basis !== "reported actual" ||
+      ref.currency !== currency ||
+      ref.unit !== "currency" ||
+      ref.scale !== (historical ? "1000000" : "1") ||
+      (side === "report"
+        ? !historical || ref.source !== evidence.issuer
+        : ref.dataset !== dataset || ref.source !== "FMP")
+    )
+      return;
+    const plotted = Number(row.amount) / (scale / Number(ref.scale));
+    if (!Number.isFinite(plotted) || plotted !== period.point[side]) return;
+    period[side] = row;
+  }
+  return periods;
+}
+
+function seriesFor(
+  periods: Period[],
+  side: Side,
+  checked: boolean,
+  active: number,
+): BarSeriesOption {
+  return {
+    id: side,
+    type: "bar",
+    name: side === "provider" ? "FMP" : "Issuer report",
+    barMaxWidth: 52,
+    data: periods.map((p) => {
+      const row = p[side];
+      const value = p.point[side];
+      if (value === null || (checked && !row)) return "-";
+      return {
+        id: row?.ref.rowId,
+        value,
+        itemStyle: { opacity: p.index === active ? 1 : 0.72 },
+      };
+    }),
+  };
+}
+
+function options(
+  periods: Period[],
+  single: boolean,
+  checked: boolean,
+  active: number,
+): EChartsOption {
+  const series = [seriesFor(periods, "provider", checked, active)];
+  if (!single) series.push(seriesFor(periods, "report", checked, active));
+  return withExploreNavigator({
+    animation: false,
+    color: ["#ffb648", "#51d6dc"],
+    grid: { containLabel: true, left: 6, right: 12, top: 10, bottom: 3 },
+    tooltip: { trigger: "item", renderMode: "richText", confine: true },
+    xAxis: {
+      type: "category",
+      data: periods.map(({ point }) => point.label ?? `FY${point.year}`),
+      axisLabel: { color: "#8293a5", hideOverlap: true },
+    },
+    yAxis: {
+      type: "value",
+      splitNumber: 3,
+      axisLabel: { color: "#8293a5" },
+      splitLine: { lineStyle: { color: "#637486", opacity: 0.35 } },
+    },
+    series,
+  });
+}
+
+// Subtract source decimals before converting historical millions to the display scale.
+function signedResidual(provider: string, report: string, billions: boolean) {
+  const places = Math.max(
+    ...[provider, report].map((v) => v.split(".")[1]?.length ?? 0),
+  );
+  function integer(v: string) {
+    const [whole, fraction = ""] = v.split(".");
+    return BigInt(whole + fraction.padEnd(places, "0"));
+  }
+  const delta = integer(provider) - integer(report);
+  const precision = places + (billions ? 3 : 0);
+  const digits = String(delta < 0n ? -delta : delta).padStart(precision + 1, "0");
+  const fraction = precision ? digits.slice(-precision).replace(/0+$/, "") : "";
+  const sign = delta < 0n ? "−" : delta > 0n ? "+" : "";
   return (
-    <svg
-      viewBox="0 0 680 210"
-      role="img"
-      aria-label={`FMP${single ? "" : " and report"} amounts by period in ${unit}`}
-    >
-      {ticks.map((value) => {
-        const y = zero - value * scale;
-        return (
-          <Fragment key={value}>
-            <path className={value ? "plot-grid" : "plot-axis"} d={`M66 ${y}H668`} />
-            <text x="58" y={y + 4} textAnchor="end">
-              {formatAmount(value)}
-            </text>
-          </Fragment>
-        );
-      })}
-      {points.map(({ provider, report }, index) => {
-        const year = points[index].year;
-        const x = 366 + (index - (points.length - 1) / 2) * 198;
-        const bars = [
-          { kind: "fmp", value: provider, x: single ? x : x - 31 },
-          { kind: "report", value: report, x: x + 31 },
-        ];
-        return (
-          <Fragment key={points[index].label ?? year}>
-            <text x={x} y="201" textAnchor="middle">
-              {points[index].label ?? `FY${year}`}
-            </text>
-            {bars.map(({ kind, value, x }) => {
-              if (value === null) return null;
-              const y = zero - value * scale;
-              const label =
-                single && Math.abs(value) >= 1e6
-                  ? value.toPrecision(5)
-                  : formatAmount(value);
-              return (
-                <Fragment key={kind}>
-                  <rect
-                    className={kind}
-                    data-value={value}
-                    x={x - 27}
-                    y={Math.min(y, zero)}
-                    width="54"
-                    height={Math.abs(value) * scale}
-                  >
-                    <title>{`${points[index].label ?? year} ${kind.toUpperCase()} ${label} ${unit}`}</title>
-                  </rect>
-                  <text
-                    className={kind}
-                    x={x}
-                    y={y + (value >= 0 ? -6 : 15)}
-                    textAnchor="middle"
-                  >
-                    {label}
-                  </text>
-                </Fragment>
-              );
-            })}
-          </Fragment>
-        );
-      })}
-    </svg>
+    sign +
+    (precision ? digits.slice(0, -precision) : digits) +
+    (fraction ? `.${fraction}` : "")
+  );
+}
+
+function SourceCheck({ period, unit }: { period: Period; unit: string }) {
+  const { provider, report } = period;
+  return (
+    <div aria-live="polite">
+      {provider && (
+        <details>
+          <summary>Checked FMP observation</summary>
+          <span>
+            {provider.ref.period} · {provider.ref.field} · {provider.amount}{" "}
+            {provider.ref.currency} × {provider.ref.scale} · {provider.ref.basis}
+            <br />
+            {provider.ref.instrument} · {provider.ref.dataset} · {provider.ref.revision}
+          </span>
+        </details>
+      )}
+      {report && (
+        <a href={report.sourceLink} target="_blank" rel="noopener noreferrer">
+          Issuer report · {report.amount} {report.ref.currency} × {report.ref.scale}
+        </a>
+      )}
+      {provider && report && (
+        <output aria-label="Signed residual">
+          {" "}
+          · FMP less report{" "}
+          {signedResidual(provider.amount, report.amount, unit.endsWith(" billion"))}{" "}
+          {unit}
+        </output>
+      )}
+    </div>
+  );
+}
+
+function keyboardPlan(periods: Period[], single: boolean): LinkedKeyboardPlan {
+  const sides: Side[] = single ? ["provider"] : ["provider", "report"];
+  return {
+    kind: "linked-cartesian",
+    label: "Annual fiscal observations",
+    series: sides.map((side) => ({
+      id: side,
+      name: side === "provider" ? "FMP" : "Issuer report",
+      points: periods.map((period, x) => {
+        const row = period[side];
+        return row
+          ? {
+              id: row.ref.rowId,
+              x,
+              label: `${row.ref.period} · ${row.ref.source} · ${row.amount} ${row.ref.currency} × ${row.ref.scale}`,
+            }
+          : null;
+      }),
+    })),
+  };
+}
+
+function AnnualPlot({
+  periods,
+  active,
+  inspect,
+  checked,
+  single,
+  unit,
+}: {
+  periods: Period[];
+  active: number;
+  inspect: (index: number) => void;
+  checked: boolean;
+  single: boolean;
+  unit: string;
+}) {
+  const host = useRef<EChartsHostHandle>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const seq = useRef(0);
+  const [focused, focus] = useState(false);
+  const frame = useMemo(
+    () => ({
+      options: options(periods, single, checked, active),
+      keyboardNavigation: checked ? keyboardPlan(periods, single) : undefined,
+      revision: ++seq.current,
+    }),
+    [periods, single, checked, active],
+  );
+  function select(id: string) {
+    const period = periods.find(
+      (p) => p.provider?.ref.rowId === id || p.report?.ref.rowId === id,
+    );
+    if (period) inspect(period.index);
+  }
+  function focusTable() {
+    controls.current
+      ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      ?.focus();
+  }
+  return (
+    <section aria-label={`Annual comparison in ${unit}`} className="monitor-term-chart">
+      <ExplorePanelContext.Provider
+        value={{ focused, toggleFocus: () => focus(!focused), focusTable }}
+      >
+        <ExploreControls host={host} enabled={periods.length > 0} />
+      </ExplorePanelContext.Provider>
+      <EChartsHost
+        ref={host}
+        {...frame}
+        onDatumSelect={select}
+        style={{ width: "100%", height: focused ? 320 : 150 }}
+      />
+      <div
+        role="group"
+        className="explore-controls"
+        aria-label="Inspect fiscal period"
+        ref={controls}
+      >
+        {periods.map(({ index, point }) => (
+          <button
+            type="button"
+            aria-pressed={active === index}
+            key={point.label ?? point.year}
+            onClick={() => inspect(index)}
+          >
+            {point.label ?? `FY${point.year}`}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export default function Chart(props: Props) {
+  const { points, evidence, unit, single = false, onInspect, activeIndex } = props;
+  const [local, choose] = useState(0);
+  const active = activeIndex ?? local;
+  const checked = project(props);
+  const periods = checked ?? points.map((point, index) => ({ point, index }));
+  const current = checked?.[active];
+  if (evidence && !checked)
+    return <p role="status">Checked annual observations unavailable.</p>;
+  return (
+    <>
+      <AnnualPlot
+        periods={periods}
+        active={active}
+        inspect={onInspect ?? choose}
+        single={single}
+        checked={!!checked}
+        unit={unit}
+      />
+      {current && <SourceCheck period={current} unit={unit} />}
+      {evidence && checked ? (
+        <Suspense fallback={null}>
+          <Entry {...evidence} savedTarget />
+        </Suspense>
+      ) : (
+        <small>Checked annual observations unavailable.</small>
+      )}
+    </>
   );
 }
