@@ -48,7 +48,6 @@ from routers.pro import (
     data_connectors,
     file_storage,
     index,
-    local_session,
     user_apps,
     workspace_mcp,
 )
@@ -126,7 +125,6 @@ routers = [
     modeling.router,
     sdk.router,
     index.router,
-    local_session.router,
     data_connectors.router,
     file_storage.router,
     dash.router,
