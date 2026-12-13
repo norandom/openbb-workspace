@@ -113,8 +113,12 @@ it("links the checked change, source, authenticated export and refresh without s
   expect(send.mock.calls.at(-1)?.[0]).toMatch(/export$/);
   fireEvent.click(screen.getByText("Refresh"));
   expect(screen.getByText("Plot")).toBeVisible();
-  expect(screen.getByText(/Prior data.*A.*2026-03-03T22:00:00/)).toBeVisible();
-  expect(screen.getByText(/eligible · Updating/)).toBeVisible();
+  expect(screen.getByText("Prior data · Updating")).toBeVisible();
+  expect(
+    screen.getByRole("button", {
+      name: "Prior data · Updating · 1/1 eligible · Coverage",
+    }),
+  ).toBeVisible();
   pending.resolve(new Response(null, { status: 429 }));
   await screen.findByText("throttling");
   expect(verify()).not.toHaveTextContent(start);
@@ -228,10 +232,43 @@ it("keeps the original labeled Macro plot and shows a retry time when another ta
   mount(load);
   await screen.findByText("Plot");
   fireEvent.click(screen.getByText("Refresh"));
-  fireEvent.click(await screen.findByText(/eligible · Issues/));
+  const summary = await screen.findByRole("button", {
+    name: "Prior data · Issues · 1/1 eligible · Coverage",
+  });
+  expect(summary).toHaveTextContent(/eligible · Issues$/);
+  fireEvent.click(summary);
   expect(screen.getByText(/Prior data.*A.*2026-03-03T22:00:00/)).toBeVisible();
   expect(screen.getByText("Plot")).toBeVisible();
   expect(screen.getByText(new RegExp(`retry after ${retryAt}`))).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /Retry A/i }));
   expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("shows one prior state for six pending series and keeps their original acquisition times in Coverage", async () => {
+  const members = ["A", "B", "C", "D", "E", "F"];
+  let refreshing = false;
+  const { container } = mount(async (r) => {
+    if (refreshing) return new Promise<Response>(() => {});
+    const data = await response(r);
+    const stamp = `2026-03-03T22:0${members.indexOf(r.members[0])}:00Z`;
+    for (const row of [...data.observations, ...data.receipts]) row.acquired = stamp;
+    return Response.json(data);
+  }, members);
+  await screen.findByText(/6\/6 eligible/);
+  refreshing = true;
+  fireEvent.click(screen.getByText("Refresh"));
+  const summary = screen.getByRole("button", {
+    name: "Prior data · Updating · 6/6 eligible · Coverage",
+  });
+  expect(summary).toHaveTextContent("Prior data");
+  expect(container.querySelector(".monitor-controls")).not.toHaveTextContent(
+    "last acquired",
+  );
+  fireEvent.click(summary);
+  const dialog = screen.getByRole("dialog", { name: "Coverage" });
+  members.forEach((id, i) => {
+    expect(dialog).toHaveTextContent(
+      `Prior data · ${id} · acquired 2026-03-03T22:0${i}:00Z`,
+    );
+  });
 });

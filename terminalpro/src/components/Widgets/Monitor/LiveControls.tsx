@@ -118,12 +118,31 @@ export function issues(panel: GroupState, id: string) {
   );
   return failures?.map((f) => f.code.replaceAll("_", " ")).join(", ");
 }
+function PriorAcquisitions({
+  snapshot,
+}: {
+  snapshot: NonNullable<GroupState["snapshot"]>;
+}) {
+  const acquired = new Map<string, Set<string>>();
+  for (const row of snapshot.observations) {
+    const id = row.candidate.key;
+    const times = acquired.get(id) ?? new Set<string>();
+    times.add(row.acquired);
+    acquired.set(id, times);
+  }
+  return [...acquired].map(([id, times]) => (
+    <p key={id}>
+      Prior data · {instrumentLabel(id)} · acquired {[...times].join(", ")}
+    </p>
+  ));
+}
 function Report({ panel }: { panel: GroupState }) {
   const { snapshot, context, lastSuccess, retry, error } = panel;
   return (
     <section>
       <strong>{context.members.map(instrumentLabel).join(", ")}</strong>
       <p>Last success · {lastSuccess ? new Date(lastSuccess).toISOString() : "None"}</p>
+      {panel.prior && snapshot && <PriorAcquisitions snapshot={snapshot} />}
       {error && <p>{error.replaceAll("_", " ")}</p>}
       {snapshot?.capabilities.map(
         (c) =>
@@ -158,35 +177,35 @@ function Summary(options: Options) {
       p.error ||
       (p.refreshFailures ?? p.snapshot?.failures)?.some((f) => f.scope === "history"),
   );
+  const status = pending
+    ? "Updating"
+    : denied
+      ? "Sign in"
+      : failures
+        ? "Issues"
+        : paused
+          ? "Paused"
+          : interval
+            ? `${interval / 1000}s`
+            : "Manual";
+  const count = `${eligible}/${navigation.slot.active.view.active.length} eligible`;
+  const priorLabel = `Prior data · ${status}`;
+  const prior = panels.some((p) => p.prior && p.snapshot?.observations.length);
   return (
     <>
       <button type="button" onClick={() => open("Filter")}>
         Filter
       </button>{" "}
-      <button type="button" onClick={() => open("Coverage")}>
-        {eligible}/{navigation.slot.active.view.active.length} eligible ·{" "}
-        {pending
-          ? "Updating"
-          : denied
-            ? "Sign in"
-            : failures
-              ? "Issues"
-              : paused
-                ? "Paused"
-                : interval
-                  ? `${interval / 1000}s`
-                  : "Manual"}
+      <button
+        type="button"
+        onClick={() => open("Coverage")}
+        aria-label={prior ? `${priorLabel} · ${count} · Coverage` : undefined}
+      >
+        {prior && <span>{priorLabel}</span>}
+        <span className={prior ? "sr-only" : undefined}>
+          {count} · {status}
+        </span>
       </button>
-      {panels.map(
-        (p) =>
-          p.prior &&
-          p.lastSuccess !== undefined && (
-            <span key={JSON.stringify(p.context.members)}>
-              Prior data · {p.context.members.map(instrumentLabel).join(", ")} · last
-              acquired {new Date(p.lastSuccess).toISOString()}
-            </span>
-          ),
-      )}
       {dialog && (
         <Dialog title={dialog} close={() => open(undefined)}>
           {dialog === "Filter" ? (
