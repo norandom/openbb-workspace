@@ -1,3 +1,4 @@
+import type { SourceRow } from "~/lib/exploration/selection";
 import type { ReadyInspection } from "./ExploreLinks";
 
 function sourceLink(link: string) {
@@ -7,6 +8,47 @@ function sourceLink(link: string) {
   } catch {
     return undefined;
   }
+}
+
+function SourceRecord({ row: { ref, amount, sourceLink: href } }: { row: SourceRow }) {
+  return (
+    <article className="explore-record">
+      <header>
+        <strong>
+          {ref.instrument} · {ref.field}
+        </strong>
+        <b>{amount}</b>
+      </header>
+      <dl>
+        <dt>Period</dt>
+        <dd>{ref.period}</dd>
+        <dt>Basis</dt>
+        <dd>{ref.basis}</dd>
+        <dt>Units</dt>
+        <dd>
+          {[ref.currency !== ref.unit && ref.currency, ref.unit, `Scale ${ref.scale}`]
+            .filter(Boolean)
+            .join(" · ")}
+        </dd>
+        <dt>Source</dt>
+        <dd>
+          <a href={sourceLink(href)} target="_blank" rel="noopener noreferrer">
+            {[
+              ref.source,
+              ref.institution !== ref.source && ref.institution,
+              ref.dataset,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </a>
+        </dd>
+        <dt>Row ID</dt>
+        <dd>{ref.rowId}</dd>
+        <dt>Revision</dt>
+        <dd>{ref.revision}</dd>
+      </dl>
+    </article>
+  );
 }
 
 export function ExploreInspector({
@@ -21,28 +63,9 @@ export function ExploreInspector({
     <section aria-label="Observation inspector">
       <h3>Observation inspector</h3>
       {label && inspection && <p>{label}</p>}
-      {inspection?.rows.map(({ ref, amount, sourceLink: href }) => (
-        <div key={ref.rowId} className="flex flex-wrap gap-2">
-          <span>{ref.instrument}</span>
-          <span>{ref.field}</span>
-          <span>{ref.period}</span>
-          <strong>{amount}</strong>
-          <span>
-            {[
-              ref.currency === ref.unit ? null : ref.currency,
-              ref.unit,
-              ref.scale,
-              ref.basis,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <span>{ref.rowId}</span>
-          <span>{ref.revision}</span>
-          <a href={sourceLink(href)} target="_blank" rel="noopener noreferrer">
-            {ref.source} · {ref.dataset}
-          </a>
-        </div>
+      {!inspection && <p>Select a chart mark or source row.</p>}
+      {inspection?.rows.map((row) => (
+        <SourceRecord key={row.ref.rowId} row={row} />
       ))}
       {proof && (
         <div>

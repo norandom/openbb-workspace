@@ -1,5 +1,6 @@
 export type ObservationRef = Readonly<{
   source: string;
+  institution?: string;
   dataset: string;
   field: string;
   instrument: string;
@@ -85,6 +86,7 @@ export type SelectionView = Readonly<{
 const decimal = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const refFields = {
   source: true,
+  institution: true,
   dataset: true,
   field: true,
   instrument: true,

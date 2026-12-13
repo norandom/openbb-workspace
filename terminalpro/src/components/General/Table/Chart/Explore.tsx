@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import type { SelectionView } from "~/lib/exploration/selection";
 import { ExploreTable } from "./ExploreTable";
 
+import "./explore.css";
+
 export interface ExploreProps {
   selection: SelectionView;
   title: string;
@@ -61,8 +63,8 @@ export function Explore({
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="flex h-full flex-col overflow-auto">
-        <header className="flex items-center gap-3 p-2">
+      <div className="explore-shell">
+        <header className="explore-heading">
           <button type="button" onClick={onClose}>
             Return
           </button>
@@ -73,6 +75,6 @@ export function Explore({
         <ExploreTable selection={selection} />
       </div>
     </dialog>,
-    document.body,
+    document.getElementById("workarea") ?? document.body,
   );
 }

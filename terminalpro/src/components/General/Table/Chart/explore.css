@@ -1,0 +1,234 @@
+.qopenbb-explore {
+  --explore-bg: var(--q-bg, #f0f4f8);
+  --explore-panel: var(--q-panel, #f8fafc);
+  --explore-heading: var(--q-heading, #e6edf4);
+  --explore-rule: var(--q-rule, #c4d1de);
+  --explore-text: var(--q-text, #25364a);
+  --explore-amber: var(--q-amber, #865000);
+  --explore-cyan: var(--q-cyan, #006d79);
+  background: var(--explore-bg);
+  color: var(--explore-text);
+  border: 0;
+  padding: 0;
+  font: 13px / 1.35 var(--q-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.dark .qopenbb-explore {
+  --explore-bg: var(--q-bg, #090e14);
+  --explore-panel: var(--q-panel, #0e151d);
+  --explore-heading: var(--q-heading, #1b2836);
+  --explore-rule: var(--q-rule, #2a3846);
+  --explore-text: var(--q-text, #e4edf5);
+  --explore-amber: var(--q-amber, #ffb648);
+  --explore-cyan: var(--q-cyan, #51d6dc);
+}
+.qopenbb-explore .explore-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: auto;
+}
+.qopenbb-explore :is(.explore-heading, .explore-analysis, .explore-controls) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--explore-rule);
+}
+.qopenbb-explore .explore-heading {
+  background: var(--explore-heading);
+  border-inline-start: 3px solid var(--explore-amber);
+}
+.qopenbb-explore .explore-heading h2 {
+  flex: 1 1 auto;
+  font-size: 16px;
+  font-weight: 700;
+}
+.qopenbb-explore .explore-heading span {
+  overflow-wrap: anywhere;
+}
+.qopenbb-explore .explore-analysis {
+  background: var(--explore-panel);
+}
+.qopenbb-explore .explore-analysis [role="status"]:first-of-type {
+  margin-inline-end: auto;
+}
+.qopenbb-explore
+  :is(.explore-heading, .explore-analysis, .explore-controls)
+  :is(button, summary) {
+  border: 1px solid var(--explore-rule);
+  border-radius: 0;
+  background: var(--explore-panel);
+  color: var(--explore-text);
+  padding: 3px 7px;
+  cursor: pointer;
+}
+.qopenbb-explore
+  :is(.explore-heading, .explore-analysis, .explore-controls)
+  button:is(:hover, [aria-pressed="true"]) {
+  color: var(--explore-cyan);
+  border-color: currentColor;
+}
+.qopenbb-explore .explore-controls button:disabled {
+  opacity: 0.55;
+}
+.qopenbb-explore .qopenbb-explore-panes {
+  display: grid;
+  flex: 1 0 0;
+  min-height: 380px;
+  grid-template-columns: minmax(0, 25fr) minmax(0, 15fr);
+  gap: 1px;
+  background: var(--explore-rule);
+}
+.qopenbb-explore .qopenbb-explore-panes[data-chart-focused] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.qopenbb-explore :is(.explore-chart, .explore-evidence) {
+  min-width: 0;
+  min-height: 0;
+  background: var(--explore-panel);
+}
+.qopenbb-explore .explore-chart {
+  container-type: inline-size;
+}
+.qopenbb-explore .chart-wrapper {
+  height: 100%;
+  margin: 0;
+}
+.qopenbb-explore .explore-plot {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.qopenbb-explore .explore-controls {
+  gap: 2px;
+  font-size: 12px;
+  background: var(--explore-heading);
+}
+.qopenbb-explore .explore-controls :is(button, summary) {
+  padding-inline: 5px;
+}
+.qopenbb-explore .explore-controls details > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 3px;
+}
+.qopenbb-explore .explore-sources {
+  max-height: 30%;
+  overflow: auto;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--explore-rule);
+  font-size: 12px;
+}
+.qopenbb-explore .explore-sources summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.qopenbb-explore .explore-sources summary > * {
+  margin-inline-end: 8px;
+}
+.qopenbb-explore .explore-sources strong {
+  color: var(--explore-cyan);
+}
+.qopenbb-explore .explore-sources p {
+  margin: 2px 0;
+}
+.qopenbb-explore .explore-viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.qopenbb-explore .explore-evidence:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.qopenbb-explore .explore-grid {
+  flex: 0 1 auto;
+  min-height: 120px;
+}
+.qopenbb-explore .explore-evidence h3 {
+  padding: 5px 8px;
+  border-block: 1px solid var(--explore-rule);
+  color: var(--explore-amber);
+  background: var(--explore-heading);
+  font-weight: 700;
+}
+.qopenbb-explore [aria-label="Observation inspector"] {
+  flex: 0 1 auto;
+  min-height: 32px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.qopenbb-explore [aria-label="Observation inspector"] > :not(h3) {
+  padding: 4px 8px;
+}
+.qopenbb-explore [aria-label="Observation inspector"] a {
+  color: var(--explore-cyan);
+  text-decoration: underline;
+}
+.qopenbb-explore :is(.chart-type-gallery, .chart-editor-dock) {
+  --chart-gallery-background: var(--explore-panel);
+  --chart-gallery-border: var(--explore-rule);
+  --chart-gallery-selected: var(--explore-cyan);
+}
+.qopenbb-explore .chart-type-gallery {
+  width: 100%;
+}
+.qopenbb-explore .chart-type-gallery button {
+  border-radius: 0;
+}
+.qopenbb-explore .explore-shell :focus-visible,
+.qopenbb-explore .explore-viewport:focus {
+  outline: 2px solid var(--explore-cyan);
+  outline-offset: -2px;
+}
+@container (max-width: 600px) {
+  .qopenbb-explore .chart-wrapper {
+    flex-direction: column;
+  }
+  .qopenbb-explore .chart-editor-dock {
+    width: 100%;
+    min-width: 0;
+    height: clamp(130px, 30%, 240px);
+    border-block-start: 1px solid var(--explore-rule);
+    border-inline-start: 0;
+  }
+  .qopenbb-explore .chart-type-gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  }
+}
+@media (max-width: 719px) {
+  .qopenbb-explore .qopenbb-explore-panes {
+    flex-basis: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+  .qopenbb-explore .explore-chart {
+    height: max(580px, 78dvh);
+  }
+  .qopenbb-explore .explore-evidence {
+    height: max(310px, 55dvh);
+  }
+}
+.qopenbb-explore .explore-record header {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--explore-cyan);
+}
+.qopenbb-explore .explore-record dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 4px 0;
+}
+.qopenbb-explore .explore-record dd {
+  margin: 0;
+  text-align: end;
+}
+.qopenbb-explore .explore-record + .explore-record {
+  border-top: 1px solid var(--explore-rule);
+}

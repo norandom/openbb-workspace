@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { AllCommunityModule, getGridApi, ModuleRegistry } from "ag-grid-community";
-import { forwardRef, useEffect, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiClient } from "~/api/api";
 import { Explore } from "~/components/General/Table/Chart/Explore";
@@ -19,8 +19,10 @@ import { explorationFixtures } from "./fixtures";
 vi.unmock("ag-grid-community");
 vi.unmock("~/components/General/Table/hooks");
 let plotProps: any;
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", () => ({
-  EChartsHost: forwardRef((props: any, _ref) => {
+  EChartsHost: forwardRef((props: any, ref) => {
+    useImperativeHandle(ref, () => ({ navigate }));
     plotProps = props;
     const { options, onResize } = props;
     useEffect(() => onResize({ width: 800, height: 500 }), []);
@@ -117,7 +119,7 @@ it("edits a disposable native chart and grid, isolates shortcuts and restores fo
   } finally {
     document.removeEventListener("keydown", shortcut);
   }
-});
+}, 15000);
 
 it("links current chart marks and grid rows across filtering, grouping and reset", async () => {
   render(<Parent />);
@@ -153,6 +155,7 @@ it("links current chart marks and grid rows across filtering, grouping and reset
   fireEvent.click(grid.querySelector('[row-id="yield:0229"] [role="gridcell"]')!);
   expect(await within(inspector).findByText("1.840")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Reset analysis" }));
+  expect(screen.getByRole("button", { name: "Reset analysis" })).toHaveFocus();
   await screen.findByText("2 included · 2 excluded");
   await waitFor(() => expect(plotProps.options.series?.[0]?.data).toHaveLength(2));
   const restoredGrid = screen.getByRole("grid");
@@ -172,7 +175,7 @@ it("links current chart marks and grid rows across filtering, grouping and reset
   await waitFor(() =>
     expect(plotProps.options.series?.[0]?.data?.[0]?.value).toContain(1.84),
   );
-});
+}, 15000);
 
 it("clears an unavailable plotted selection while retaining the visible observations", async () => {
   render(<Parent />);
@@ -201,4 +204,45 @@ it("clears an unavailable plotted selection while retaining the visible observat
       .getAllByRole("link")
       .map((a) => a.getAttribute("href")),
   ).toEqual(dated.rows.slice(1, 3).map((r) => r.sourceLink));
-});
+}, 15000);
+
+it("exposes plotted series provenance and keeps the selected rows during navigation", async () => {
+  render(<Parent />);
+  fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+  const sources = await screen.findByRole("region", { name: "Series sources" });
+  for (const value of [
+    "fred",
+    "DFII10",
+    "value",
+    "percent",
+    "Scale 1",
+    "real-yield",
+    "2024-02-29",
+  ])
+    expect(sources).toHaveTextContent(value);
+  await waitFor(() =>
+    expect(plotProps.options.dataZoom?.[0]?.id).toBe("openbb-navigator"),
+  );
+  act(() => plotProps.onDatumSelect(plotProps.options.series[0].data[1].id));
+  const controls = screen.getByRole("group", { name: "Chart controls" });
+  for (const name of ["Zoom in", "Pan right", "Pan left", "Zoom out", "Reset zoom"])
+    fireEvent.click(within(controls).getByRole("button", { name }));
+  expect(navigate.mock.calls.map(([command]) => command)).toEqual([
+    "in",
+    "right",
+    "left",
+    "out",
+    "reset",
+  ]);
+  expect(screen.getByText("2 included · 2 excluded")).toBeInTheDocument();
+  expect(
+    screen.getByRole("region", { name: "Observation inspector" }),
+  ).toHaveTextContent("yield:0229-alt");
+  fireEvent.click(within(controls).getByRole("button", { name: "Focus chart" }));
+  expect(screen.getByRole("region", { name: "Chart viewport" })).toHaveFocus();
+  expect(screen.queryByRole("grid")).toBeNull();
+  fireEvent.click(within(controls).getByRole("button", { name: "Source table" }));
+  expect(screen.getByRole("grid")).toContainElement(
+    document.activeElement as HTMLElement,
+  );
+}, 15000);

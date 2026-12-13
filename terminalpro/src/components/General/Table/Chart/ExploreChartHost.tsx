@@ -6,13 +6,17 @@ import {
   useMemo,
   useRef,
 } from "react";
+import { useComposeRefs } from "~/hooks/useRefHooks";
 import type { ApplicationChartReady } from "./application/applicationChartSessionTypes";
+import { ExploreControls } from "./ExploreControls";
 import { ExploreLinkContext } from "./ExploreLinks";
+import { ExploreSources } from "./ExploreSources";
 import {
   EChartsHost,
   type EChartsHostHandle,
   type EChartsHostProps,
 } from "./echarts/EChartsHost";
+import { withExploreNavigator } from "./echarts/navigatorCommand";
 import { bindExploreOptions, projectExploreMarks } from "./exploreMarks";
 
 interface Props extends EChartsHostProps {
@@ -36,6 +40,33 @@ export const ExploreChartHost = forwardRef<EChartsHostHandle, Props>(
   },
 );
 
+function useBoundFrame(
+  plan: ReturnType<typeof projectExploreMarks> | undefined,
+  inspection: NonNullable<ContextType<typeof ExploreLinkContext>>["inspection"],
+  rawOptions: EChartsHostProps["options"],
+) {
+  // Selection paint also advances the host's monotonic revision within this mount.
+  const sequence = useRef(0);
+  return useMemo(() => {
+    const revision = ++sequence.current;
+    const marks = plan?.marks;
+    if (!marks || !plan.bySeries) return { revision, options: {} };
+    const selected = new Set(inspection?.rows.map((row) => row.ref.rowId));
+    const ids = new Map<string, string>();
+    const options = bindExploreOptions(
+      rawOptions,
+      plan.bySeries,
+      (markId) => {
+        const id = JSON.stringify([marks.revision, markId]);
+        ids.set(id, markId);
+        return id;
+      },
+      selected,
+    );
+    return { revision, options: withExploreNavigator(options), ids };
+  }, [plan, inspection, rawOptions]);
+}
+
 const BoundChartHost = forwardRef<
   EChartsHostHandle,
   Props & {
@@ -56,60 +87,46 @@ const BoundChartHost = forwardRef<
       active.current = undefined;
     };
   }, [plan, view, reconcile]);
-  // Selection paint also advances the host's monotonic revision within this mount.
-  const sequence = useRef(0);
-  const inspection = links.inspection;
-  const frame = useMemo(() => {
-    const revision = ++sequence.current;
-    const marks = plan?.marks;
-    if (!marks || !plan.bySeries) return { revision, options: {} };
-    const selected = new Set(inspection?.rows.map((row) => row.ref.rowId));
-    const ids = new Map<string, string>();
-    const options = bindExploreOptions(
-      props.options,
-      plan.bySeries,
-      (markId) => {
-        const id = JSON.stringify([marks.revision, markId]);
-        ids.set(id, markId);
-        return id;
-      },
-      selected,
-    );
-    return { revision, options, ids };
-  }, [plan, inspection, props.options]);
+  const host = useRef<EChartsHostHandle>(null);
+  const combined = useComposeRefs(ref, host);
+  const frame = useBoundFrame(plan, links.inspection, props.options);
   return (
-    <>
-      <EChartsHost
-        {...props}
-        options={frame.options}
-        revision={frame.revision}
-        ref={ref}
-        projectLegendSelection={undefined}
-        projectNavigationWindow={undefined}
-        projectPointer={undefined}
-        hierarchyHover={undefined}
-        legendPagination={undefined}
-        onDatumSelect={(id) => {
-          const markId = frame.ids?.get(id);
-          const marks = plan?.marks;
-          if (!markId || !marks || active.current !== plan) return;
-          const inspected = marks.inspect({
-            kind: "inspect",
-            revision: marks.revision,
-            markId,
-          });
-          if (inspected.status === "ready")
-            links.selectMark(view, inspected, plan.label);
-        }}
-      />
-      {plan?.reason && (
-        <p
-          role="status"
-          className="absolute inset-0 flex items-center justify-center p-4"
-        >
-          {plan.reason}
-        </p>
-      )}
-    </>
+    <div className="explore-plot">
+      <ExploreControls host={host} enabled={Boolean(plan?.marks?.bindings.length)} />
+      {plan?.marks && <ExploreSources bindings={plan.marks.bindings} />}
+      <section aria-label="Chart viewport" tabIndex={-1} className="explore-viewport">
+        <EChartsHost
+          {...props}
+          options={frame.options}
+          revision={frame.revision}
+          ref={combined}
+          projectLegendSelection={undefined}
+          projectNavigationWindow={undefined}
+          projectPointer={undefined}
+          hierarchyHover={undefined}
+          legendPagination={undefined}
+          onDatumSelect={(id) => {
+            const markId = frame.ids?.get(id);
+            const marks = plan?.marks;
+            if (!markId || !marks || active.current !== plan) return;
+            const inspected = marks.inspect({
+              kind: "inspect",
+              revision: marks.revision,
+              markId,
+            });
+            if (inspected.status === "ready")
+              links.selectMark(view, inspected, plan.label);
+          }}
+        />
+        {plan?.reason && (
+          <p
+            role="status"
+            className="absolute inset-0 flex items-center justify-center p-4"
+          >
+            {plan.reason}
+          </p>
+        )}
+      </section>
+    </div>
   );
 });

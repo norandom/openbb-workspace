@@ -23,9 +23,7 @@ export interface ChartRenderRequest {
     projected: EChartsOption,
     current: EChartsOption,
   ) => EChartsOption;
-  readonly projectPointer?: (
-    applied: EChartsOption,
-  ) => ChartPointerPlan | undefined;
+  readonly projectPointer?: (applied: EChartsOption) => ChartPointerPlan | undefined;
   readonly onError?: (error: unknown) => void;
 }
 export type LifecycleResult = "applied" | "deferred" | "stale" | "disposed";
@@ -36,6 +34,7 @@ export interface ChartImageOptions {
 /** Mutations after disposal return disposed. Invalid revisions and library failures throw;
  * failed initialization must release its partial instance. No ECharts instance is exposed. */
 export interface ChartLifecycle {
+  navigate(command: import("./navigatorCommand").NavigatorCommand): void;
   /** First mount accepts the initial request; repeated mounts follow update ordering.
    * Zero width/height defers initialization until resize. */
   mount(request: ChartRenderRequest): LifecycleResult;
@@ -50,6 +49,4 @@ export interface ChartLifecycle {
   dispose(): void;
 }
 /** One owner per DOM container. A remount after disposal requires a fresh owner. */
-export type CreateChartLifecycle = (
-  container: HTMLDivElement,
-) => ChartLifecycle;
+export type CreateChartLifecycle = (container: HTMLDivElement) => ChartLifecycle;

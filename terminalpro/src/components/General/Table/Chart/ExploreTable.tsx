@@ -1,5 +1,13 @@
 import type { GetRowIdParams } from "ag-grid-community";
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { WidgetT } from "~/components/types";
 import { useWidgetContext, WidgetContext } from "~/components/Widget.context";
 import { WidgetTransactionContext } from "~/components/WidgetTransaction.context";
@@ -9,6 +17,7 @@ import { AgGridProvider, Table, useAgGridContext } from "../hooks/useTableContex
 import { ChartViewElement } from "./AgChartView";
 import { ExploreInspector } from "./ExploreInspector";
 import { ExploreLinkContext, useExploreLinks } from "./ExploreLinks";
+import { ExplorePanels } from "./ExplorePanels";
 import { projectExploreTable } from "./exploreProjection";
 
 const tableProps = {
@@ -25,7 +34,8 @@ const tableProps = {
 const defaultColDef = {
   sortable: true,
   filter: true,
-  minWidth: 105,
+  minWidth: 90,
+  initialWidth: 124,
   cellRenderer: null,
 };
 // The reducer maintains grid state and chart transactions, without a dashboard write target.
@@ -33,10 +43,16 @@ const localOnly = () => {};
 
 function EditorOpener() {
   const { widget, updateWidget } = useWidgetContext();
-  if (widget.storage?.chartSettingsOpen) return null;
+  const opener = useRef<HTMLButtonElement>(null);
+  const expanded = widget.storage?.chartSettingsOpen;
+  useLayoutEffect(() => {
+    if (!expanded) opener.current?.focus();
+  }, [expanded]);
+  if (expanded) return null;
   return (
     <button
       type="button"
+      ref={opener}
       onClick={() =>
         updateWidget((previous) => ({
           ...previous,
@@ -88,21 +104,30 @@ function useExploreWidget(initialColumns: string[]) {
 
 export function ExploreTable({ selection }: { selection: SelectionView }) {
   const [reset, setReset] = useState(0);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (reset > 0) resetButton.current?.focus();
+  }, [reset]);
+  const resetControl = (
+    <button ref={resetButton} type="button" onClick={() => setReset((n) => n + 1)}>
+      Reset analysis
+    </button>
+  );
   return (
     <ExploreSession
       key={JSON.stringify([selection.revision, reset])}
       selection={selection}
-      onReset={() => setReset((n) => n + 1)}
+      resetControl={resetControl}
     />
   );
 }
 
 function ExploreSession({
   selection,
-  onReset,
+  resetControl,
 }: {
   selection: SelectionView;
-  onReset: () => void;
+  resetControl: ReactNode;
 }) {
   const { rowData, columnDefs, initialColumns } = useMemo(
     () => projectExploreTable(selection.rows),
@@ -115,7 +140,7 @@ function ExploreSession({
         <Table>
           <ExplorePanes
             selection={selection}
-            onReset={onReset}
+            resetControl={resetControl}
             rowData={rowData}
             columnDefs={columnDefs}
           />
@@ -127,12 +152,12 @@ function ExploreSession({
 
 function ExplorePanes({
   selection,
-  onReset,
+  resetControl,
   rowData,
   columnDefs,
 }: {
   selection: SelectionView;
-  onReset: () => void;
+  resetControl: ReactNode;
 } & Pick<ReturnType<typeof projectExploreTable>, "rowData" | "columnDefs">) {
   const links = useExploreLinks(selection);
   const { gridRef, gridState } = useAgGridContext();
@@ -148,44 +173,42 @@ function ExplorePanes({
   }, [links.inspection, gridRef, gridState?.gridReady]);
   return (
     <ExploreLinkContext.Provider value={links}>
-      <EditorOpener />
-      <div className="flex items-center gap-3">
+      <div className="explore-analysis">
+        <EditorOpener />
         <span role="status">
           {links.view.included} included · {selection.excluded + links.view.excluded}{" "}
           excluded
         </span>
-        <button type="button" onClick={onReset}>
-          Reset analysis
-        </button>
+        {resetControl}
         {links.excluded && (
           <span role="status">The inspected observation was excluded.</span>
         )}
       </div>
-      <div className="qopenbb-explore-panes grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[5fr_3fr]">
-        <section aria-label="Chart" className="min-w-0 min-h-80">
-          <ChartViewElement />
-        </section>
-        <section
-          aria-label="Source observations"
-          className="flex min-w-0 min-h-64 flex-col"
-        >
-          <h3>Source observations</h3>
-          <div className="min-h-0 flex-1">
-            <AgGridProvider
-              rowData={rowData}
-              columnDefs={columnDefs}
-              {...tableProps}
-              onFilterChanged={({ api }) => links.filter(api)}
-              onSortChanged={({ api }) => links.filter(api)}
-              onRowClicked={({ node }) => {
-                if (node.id !== undefined) links.selectRow(links.view, node.id);
-              }}
-              defaultColDef={defaultColDef}
-            />
-          </div>
-          <ExploreInspector inspection={links.inspection} label={links.label} />
-        </section>
-      </div>
+      <ExplorePanels
+        chart={<ChartViewElement />}
+        source={
+          <>
+            <h3>Source observations</h3>
+            <div
+              className="explore-grid"
+              style={{ flexBasis: 105 + Math.min(links.view.included, 30) * 32 }}
+            >
+              <AgGridProvider
+                rowData={rowData}
+                columnDefs={columnDefs}
+                {...tableProps}
+                onFilterChanged={({ api }) => links.filter(api)}
+                onSortChanged={({ api }) => links.filter(api)}
+                onRowClicked={({ node }) => {
+                  if (node.id !== undefined) links.selectRow(links.view, node.id);
+                }}
+                defaultColDef={defaultColDef}
+              />
+            </div>
+            <ExploreInspector inspection={links.inspection} label={links.label} />
+          </>
+        }
+      />
     </ExploreLinkContext.Provider>
   );
 }

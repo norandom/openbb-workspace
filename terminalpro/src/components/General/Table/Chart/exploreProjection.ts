@@ -12,6 +12,7 @@ export function seriesKey(ref: ObservationRef) {
     ref.currency,
     ref.scale,
     ref.revision,
+    ...(ref.institution ? [ref.institution] : []),
   ]);
 }
 
@@ -21,6 +22,7 @@ const identifiers = [
   ["field", "Field"],
   ["source", "Provider"],
   ["dataset", "Dataset"],
+  ["institution", "Originating institution"],
   ["basis", "Basis"],
   ["unit", "Units"],
   ["currency", "Currency"],
@@ -39,6 +41,8 @@ export function projectExploreTable(rows: readonly SourceRow[]) {
         colId: key,
         headerName: [ref.instrument, ref.field, ref.unit].join(" · "),
         chartDataType: "series",
+        type: "numericColumn",
+        initialWidth: 155,
         cellDataType: "number",
         filter: "agNumberColumnFilter",
         valueGetter: ({ data }) =>

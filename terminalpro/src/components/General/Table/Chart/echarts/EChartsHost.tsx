@@ -7,17 +7,17 @@ import {
   createChartLifecycle,
 } from "./lifecycle";
 
+import type { NavigatorCommand } from "./navigatorCommand";
+
 export interface EChartsHostHandle {
+  navigate(command: NavigatorCommand): void;
   exportImage(options?: ChartImageOptions, expectedRevision?: number): string;
 }
 export interface EChartsHostProps extends ChartRenderRequest {
   className?: string;
   style?: CSSProperties;
   onError?: (error: unknown) => void;
-  onResize?: (size: {
-    readonly width: number;
-    readonly height: number;
-  }) => void;
+  onResize?: (size: { readonly width: number; readonly height: number }) => void;
 }
 
 /** Owns a renderer without exposing its instance or defining application menu semantics. */
@@ -75,6 +75,7 @@ export const EChartsHost = forwardRef<EChartsHostHandle, EChartsHostProps>(
     useImperativeHandle(
       ref,
       () => ({
+        navigate: (command) => owner.current?.navigate(command),
         exportImage(imageOptions, expectedRevision = latest.current.revision) {
           if (!owner.current || expectedRevision !== latest.current.revision)
             throw new Error("Chart image is unavailable");

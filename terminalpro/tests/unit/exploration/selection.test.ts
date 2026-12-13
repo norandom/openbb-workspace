@@ -58,6 +58,19 @@ describe("exploration selection", () => {
     });
   });
 
+  it("rejects a mark attributed to another originating institution", () => {
+    const [first, second] = handoff.inspect.refs;
+    const attributed = { ...first, institution: "Synthetic institution" };
+    const view = open({
+      ...opening,
+      bindings: [{ ...handoff.inspect, refs: [attributed, second] }],
+    });
+    expect(inspectSelection(view, handoff.actions.inspect)).toEqual({
+      status: "rejected",
+      reason: "invalid-binding",
+    });
+  });
+
   it("blocks incomplete or semantically different bindings", () => {
     const original = handoff.inspect.refs[0];
     for (const field of Object.keys(original) as (keyof typeof original)[]) {

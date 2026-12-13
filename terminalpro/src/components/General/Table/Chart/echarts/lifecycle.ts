@@ -16,6 +16,7 @@ import type {
   CreateChartLifecycle,
   LifecycleResult,
 } from "./lifecycleTypes";
+import { type NavigatorCommand, navigateChart } from "./navigatorCommand";
 import { createRangePointerBinding } from "./rangePointerBinding";
 import { xyNavigationWindow } from "./xyNavigationWindow";
 import { isXyNavigator } from "./xyNavigator";
@@ -80,16 +81,11 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
       if (
         pointer?.consumeDoubleClick({
           x: ((event.clientX - rect.left) * container.clientWidth) / rect.width,
-          y:
-            ((event.clientY - rect.top) * container.clientHeight) / rect.height,
+          y: ((event.clientY - rect.top) * container.clientHeight) / rect.height,
         })
       )
         return;
-      if (
-        disposed ||
-        instance !== activeInstance ||
-        generation !== activeGeneration
-      )
+      if (disposed || instance !== activeInstance || generation !== activeGeneration)
         return;
       activeInstance.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
     } catch (error) {
@@ -157,13 +153,7 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
   }
 
   function refreshNavigatorMask(): void {
-    if (
-      disposed ||
-      applying ||
-      !instance ||
-      !pending ||
-      !hasNavigator(pending.options)
-    )
+    if (disposed || applying || !instance || !pending || !hasNavigator(pending.options))
       return;
     try {
       if (pending.projectNavigationWindow) {
@@ -194,19 +184,13 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
               end: window.end,
             });
           instance.setOption({
-            yAxis: [
-              window.yAxis,
-              ...navigatorAxes(pending.options.yAxis).slice(1),
-            ],
+            yAxis: [window.yAxis, ...navigatorAxes(pending.options.yAxis).slice(1)],
           });
         } finally {
           applying = false;
         }
       }
-      const options = retainNavigatorExtent(
-        pending.options,
-        instance.getOption(),
-      );
+      const options = retainNavigatorExtent(pending.options, instance.getOption());
       if (options.graphic) instance.setOption({ graphic: options.graphic });
     } catch (error) {
       interactionFailure(error);
@@ -235,11 +219,8 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
         pending,
       );
       options =
-        pieLegend?.project(
-          options,
-          request.legendPagination,
-          request.legendScope,
-        ) ?? options;
+        pieLegend?.project(options, request.legendPagination, request.legendScope) ??
+        options;
       // ECharts 6 retains a resize hover timer after notMerge disposes its tooltip view.
       instance.dispatchAction({ type: "hideTip" });
       instance.setOption(options, { notMerge: true });
@@ -254,10 +235,7 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
     }
   }
 
-  function apply(
-    request: ChartRenderRequest,
-    resizing = false,
-  ): LifecycleResult {
+  function apply(request: ChartRenderRequest, resizing = false): LifecycleResult {
     try {
       if (!sized()) {
         pointer?.clear();
@@ -382,5 +360,13 @@ export const createChartLifecycle: CreateChartLifecycle = (container) => {
     release();
   }
 
-  return { mount, update, resize, exportImage, dispose };
+  function navigate(command: NavigatorCommand) {
+    if (!active() || !instance) return;
+    try {
+      navigateChart(instance, command);
+    } catch (error) {
+      interactionFailure(error);
+    }
+  }
+  return { mount, update, resize, navigate, exportImage, dispose };
 };
