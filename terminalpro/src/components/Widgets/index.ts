@@ -1,6 +1,7 @@
 import { lazy } from "react";
 import { WidgetDataProcessors } from "~/components/Widgets/dataProcessors";
 import { BLOCKED_WIDGET_IDS } from "~/lib/constants";
+import type { PERSONAL_WIDGET } from "~/lib/exploration/recipe";
 import { RESEARCH_STORY_ID } from "~/lib/modeling/storyState";
 import type { MONITOR_WIDGET } from "~/lib/monitor/state";
 import type { WidgetsIds } from "~/lib/utils/widget";
@@ -324,7 +325,8 @@ export const WidgetComponentMap = {
 type KnownWidgetId =
   | keyof typeof WidgetComponentMap
   | WidgetsIds
-  | typeof MONITOR_WIDGET;
+  | typeof MONITOR_WIDGET
+  | typeof PERSONAL_WIDGET;
 export type WidgetId<T = KnownWidgetId> = T extends KnownWidgetId ? T : string;
 
 export type WidgetComponentMapT = {
@@ -341,7 +343,11 @@ const componentName = (widgetId: string): WidgetComponentName | undefined =>
 const getDataProcessor = (widgetId?: WidgetId): DataProcessorT | undefined => {
   if (!widgetId) return;
   const name = componentName(widgetId);
-  return name ? WidgetDataProcessors[name as keyof typeof WidgetDataProcessors] as DataProcessorT : undefined;
+  return name
+    ? (WidgetDataProcessors[
+        name as keyof typeof WidgetDataProcessors
+      ] as DataProcessorT)
+    : undefined;
 };
 
 type QueryDataT = { results?: any[] };

@@ -579,3 +579,175 @@ it("explains incompatible dates and recovers when widget authorization fails", a
   await within(preview).findByText(/permission denied/i);
   expect(screen.queryByRole("dialog", { name: "Dated evidence" })).toBeNull();
 });
+
+it("saves live chart and grid choices, keeps failed edits, and reopens after a new login and edition review", async () => {
+  const { MemoryRouter } = await import("react-router-dom");
+  const { TabContext } = await import("~/lib/contexts/TabContext");
+  const { WidgetContext } = await import("~/components/Widget.context");
+  const { ExploreEntry } = await import(
+    "~/components/General/Table/Chart/ExploreEntry"
+  );
+  const { seriesKey } = await import("~/lib/exploration/alignment");
+  const rootId = crypto.randomUUID();
+  const dashboard = crypto.randomUUID();
+  const widget = crypto.randomUUID();
+  const root = {
+    index: rootId,
+    isFolder: true,
+    isRoot: true,
+    children: [dashboard],
+    data: { name: "root" },
+  };
+  const { items, itemsStoredInCloud } = useAppStore.getState();
+  useAppStore.setState({
+    items: { [rootId]: root },
+    itemsStoredInCloud: { [rootId]: root },
+  });
+  const remote: Record<string, any> = {
+    [rootId]: { creator: true, is_shared: false, content: root },
+  };
+  const post = vi.mocked(apiClient.post);
+  vi.mocked(apiClient.get).mockImplementation(async () => ({
+    data: { owned: remote },
+  }));
+  post
+    .mockRejectedValueOnce(new Error("Save unavailable"))
+    .mockImplementation(async (_url, body: any) => {
+      for (const [id, content] of Object.entries(body.items))
+        remote[id] = { creator: true, is_shared: false, content };
+      return { data: { success: true } };
+    });
+  const granted = vi.fn().mockResolvedValue(true);
+  function openSource(edition: string, saved?: string) {
+    useAuthStore.setState({
+      user: { uuid: "analyst", token: crypto.randomUUID() } as any,
+    });
+    const rows = dated.rows.map((row) => ({
+      ...row,
+      ref: { ...row.ref, revision: edition },
+    }));
+    const selection = createSelection({
+      rows,
+      revision: edition,
+      rowIds: handoff.opening.selectedRowIds,
+      bindings: [],
+    });
+    if (selection.status !== "ready") throw new Error(selection.reason);
+    const frame = {
+      selection,
+      title: "Source analysis",
+      cutoff: "2024-03-04",
+      research: { signal: new AbortController().signal, authorize: granted },
+    };
+    const source = {
+      widget: "economy_fred_series_fred_obb" as const,
+      symbol: "DFII10",
+      start: "2024-02-01",
+      end: "2024-03-04",
+      cutoff: "2024-03-04",
+    };
+    return render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: `/app/${dashboard}`,
+            state: saved ? { personal: saved, widget } : undefined,
+          },
+        ]}
+      >
+        <TabContext.Provider
+          value={{
+            tabId: dashboard,
+            currentTab: "Search",
+            getWidget: () => null,
+            layouts: [],
+          }}
+        >
+          <WidgetContext.Provider value={{ uuid: widget } as any}>
+            <section aria-label="Source history">
+              <table>
+                <tbody>
+                  {selection.rows.map(({ ref }) => (
+                    <tr key={ref.rowId}>
+                      <td>
+                        <button type="button" aria-label={ref.rowId}>
+                          {ref.period}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <ExploreEntry
+              frame={frame}
+              source={source}
+              savedTarget
+              captureReturn={() => {
+                const history = screen.getByRole("region", { name: "Source history" });
+                const row = within(history).getByRole("button", {
+                  name: selection.rows[0].ref.rowId,
+                });
+                const scroll = history.scrollTop;
+                return () => {
+                  history.scrollTop = scroll;
+                  row.focus({ preventScroll: true });
+                };
+              }}
+            />
+          </WidgetContext.Provider>
+        </TabContext.Provider>
+      </MemoryRouter>,
+    );
+  }
+  try {
+    const first = openSource("edition-a");
+    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
+    await screen.findByRole("button", { name: "Line. Selected" }, { timeout: 5000 });
+    await waitFor(() => expect(plotProps?.options?.series?.[0]?.data?.length).toBe(2));
+    fireEvent.click(screen.getByRole("button", { name: "Grouped Bar" }));
+    await screen.findByRole("button", { name: "Grouped Bar. Selected" });
+    const api = getGridApi(
+      screen.getByRole("grid").closest("[grid-id]")!.getAttribute("grid-id")!,
+    )!;
+    const numeric = seriesKey({ ...dated.rows[0].ref, revision: "edition-a" });
+    act(() =>
+      api.setFilterModel({
+        [numeric]: { filterType: "number", type: "greaterThan", filter: 1.84 },
+      }),
+    );
+    await screen.findByText("1 included · 3 excluded");
+    const save = screen.getByRole("button", { name: "Save as personal copy" });
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(api.getDisplayedRowCount()).toBe(1);
+    fireEvent.click(save);
+    const link = await screen.findByRole("link", { name: "Open personal copy" });
+    const id = link.getAttribute("href")!.split("/").at(-1)!;
+    const posted = post.mock.calls.at(-1)![1] as { items: Record<string, unknown> };
+    expect(Object.keys(posted.items)).toEqual([id]);
+    const recipe = remote[id].content.data.widgets[0].storage.investigation;
+    expect(recipe.chart.family).toBe("groupedBar");
+    expect(recipe.chart.filters).toHaveLength(1);
+    expect(JSON.stringify(remote[id])).not.toMatch(
+      /source\.example|edition-a|yield:0229/,
+    );
+    first.unmount();
+    openSource("edition-b", id);
+    await screen.findByRole("region", { name: "Changed investigation coverage" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use current coverage" }));
+    await screen.findByRole("button", { name: "Grouped Bar. Selected" });
+    await screen.findByText("1 included · 3 excluded");
+    expect(post).toHaveBeenCalledTimes(2);
+    const history = screen.getByRole("region", { name: "Source history" });
+    history.scrollTop = 96;
+    fireEvent.click(screen.getByRole("button", { name: "Return" }));
+    expect(
+      within(history).getByRole("button", { name: handoff.opening.selectedRowIds[0] }),
+    ).toHaveFocus();
+    expect(history.scrollTop).toBe(0);
+  } finally {
+    useAppStore.setState({ items, itemsStoredInCloud });
+  }
+}, 20000);

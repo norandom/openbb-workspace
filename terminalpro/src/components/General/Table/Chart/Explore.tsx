@@ -2,6 +2,7 @@ import { type KeyboardEvent, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { ResearchAccess } from "~/lib/exploration/research";
 import type { SelectionView } from "~/lib/exploration/selection";
+import { PersonalContext, type PersonalSettings } from "./ExplorePersonal";
 import { ResearchContext } from "./ExploreResearch";
 import { ExploreTable } from "./ExploreTable";
 import { useExploreAccess } from "./useExploreAccess";
@@ -11,10 +12,12 @@ import "./explore.css";
 export interface ExploreProps {
   selection: SelectionView;
   research?: ResearchAccess;
+  personal?: PersonalSettings;
   title: string;
   cutoff: string;
   benchmark?: string;
   onClose: () => void;
+  onReturn?: () => void;
   returnFocus?: HTMLElement | null;
 }
 
@@ -31,14 +34,22 @@ export function Explore(props: ExploreProps) {
 
 function ExploreDialog({
   research,
+  personal,
   selection,
   title,
   cutoff,
   benchmark,
   onClose,
+  onReturn,
   returnFocus,
 }: ExploreProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const returning = useRef(false);
+  const restore = useRef(onReturn);
+  function finish() {
+    returning.current = true;
+    onClose();
+  }
   const opener = useRef(returnFocus ?? document.activeElement);
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -56,6 +67,7 @@ function ExploreDialog({
       element.close();
       if (opener.current instanceof HTMLElement && opener.current.isConnected)
         opener.current.focus({ preventScroll: true });
+      if (returning.current && !research?.signal.aborted) restore.current?.();
     };
   }, []);
   return createPortal(
@@ -66,7 +78,7 @@ function ExploreDialog({
       className="qopenbb-explore fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none bg-surface-card text-ds-text-heading"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        finish();
       }}
       onKeyDown={isolateShortcuts}
       onKeyUp={(event) => event.stopPropagation()}
@@ -75,7 +87,7 @@ function ExploreDialog({
     >
       <div className="explore-shell">
         <header className="explore-heading">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={finish}>
             Return
           </button>
           <h2>{title}</h2>
@@ -85,7 +97,9 @@ function ExploreDialog({
         <ResearchContext.Provider
           value={research && { ...research, cutoff, benchmark }}
         >
-          <ExploreTable selection={selection} />
+          <PersonalContext.Provider value={personal}>
+            <ExploreTable selection={selection} />
+          </PersonalContext.Provider>
         </ResearchContext.Provider>
       </div>
     </dialog>,

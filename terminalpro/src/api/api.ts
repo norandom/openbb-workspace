@@ -1,4 +1,5 @@
 import axios, { type AxiosError } from "axios";
+import { restorePersonalFolders } from "~/lib/exploration/personalFolders";
 import { getConfig } from "~/lib/runtimeConfig";
 import { useAuthStore } from "~/lib/state/auth";
 
@@ -36,6 +37,7 @@ apiClient.interceptors.request.use((config) => {
 
 apiClient.interceptors.response.use(
   (response) => {
+    restorePersonalFolders(response.config.url, response.data);
     if (import.meta.env.DEV)
       console.info(
         `[API res] ${response.status} ${response.config.url}`,

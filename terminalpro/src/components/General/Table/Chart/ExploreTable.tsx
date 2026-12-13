@@ -2,6 +2,7 @@ import type { GetRowIdParams, SuppressKeyboardEventParams } from "ag-grid-commun
 import {
   type ReactNode,
   useCallback,
+  useContext,
   useId,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,7 @@ import { ChartViewElement } from "./AgChartView";
 import { ExploreInspector } from "./ExploreInspector";
 import { ExploreLinkContext, useExploreLinks } from "./ExploreLinks";
 import { ExplorePanels } from "./ExplorePanels";
+import { PersonalContext, SavePersonal } from "./ExplorePersonal";
 import { ResearchActions } from "./ExploreResearch";
 import { projectExploreTable } from "./exploreProjection";
 
@@ -86,6 +88,7 @@ function EditorOpener() {
 
 function useExploreWidget(initialColumns: string[]) {
   const uuid = useId();
+  const saved = useContext(PersonalContext)?.initial;
   const [initial] = useState<WidgetT>(() => ({
     id: uuid,
     name: "Exploration",
@@ -95,8 +98,12 @@ function useExploreWidget(initialColumns: string[]) {
       chartView: { enabled: true },
       chartSettingsOpen: true,
       chartModel: {
-        chartType: "line",
-        cellRange: { columns: initialColumns, rowStartIndex: null, rowEndIndex: null },
+        chartType: saved?.family ?? "line",
+        cellRange: {
+          columns: saved?.columns ?? initialColumns,
+          rowStartIndex: null,
+          rowEndIndex: null,
+        },
       },
     },
   }));
@@ -178,6 +185,7 @@ function ExplorePanes({
   selection: SelectionView;
   resetControl: ReactNode;
 } & Pick<ReturnType<typeof projectExploreTable>, "rowData" | "columnDefs">) {
+  const savedFilters = useContext(PersonalContext)?.initial?.filters;
   const links = useExploreLinks(selection);
   const { gridRef, gridState } = useAgGridContext();
   useLayoutEffect(() => {
@@ -199,6 +207,7 @@ function ExplorePanes({
           excluded
         </span>
         {resetControl}
+        <SavePersonal selection={selection} />
         <ResearchActions
           key={JSON.stringify([links.view.revision, links.inspection?.binding.markId])}
           rows={links.inspection?.rows ?? links.view.rows}
@@ -219,6 +228,9 @@ function ExplorePanes({
               style={{ flexBasis: 105 + Math.min(links.view.included, 30) * 32 }}
             >
               <AgGridProvider
+                onGridReady={({ api }) => {
+                  if (savedFilters) api.setFilterModel(savedFilters);
+                }}
                 rowData={rowData}
                 columnDefs={columnDefs}
                 {...tableProps}

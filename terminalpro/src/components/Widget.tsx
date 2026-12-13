@@ -6,6 +6,7 @@ import { Button } from "~/components/ds/atoms/Button";
 import { useWidgetParamsPositions } from "~/components/General/Table/NavBar/QueryParams";
 import { FILE_EXTENSIONS } from "~/lib/constants";
 import { useTabContext } from "~/lib/contexts/TabContext";
+import { PERSONAL_WIDGET } from "~/lib/exploration/recipe";
 import { FCF_WIDGET, SAVED_WIDGET } from "~/lib/modeling/contract";
 import { MONITOR_WIDGET } from "~/lib/monitor/state";
 import { useAppStore } from "~/lib/state/app";
@@ -13,6 +14,7 @@ import { getCleanWidgetId } from "~/lib/utils";
 import WIDGETS from "~/lib/widgets.json";
 import EmptyDashboardCTA from "./General/EmptyDashboardCTA";
 import SearchResultsNotFound from "./General/SearchResultsNotFound";
+import { ExploreCopy } from "./General/Table/Chart/ExploreCopy";
 import { Table } from "./General/Table/hooks/useTableContext";
 import RenderIfVisible from "./RenderIfVisible";
 import { useWidgetContext, WidgetProvider } from "./Widget.context";
@@ -134,6 +136,8 @@ export function WidgetComponent() {
   if (!widget?.widgetId) {
     return null;
   }
+
+  if (widget.widgetId === PERSONAL_WIDGET) return <ExploreCopy />;
 
   if (widget.widgetId === MONITOR_WIDGET && widget.type === MONITOR_WIDGET) {
     return <Host instanceId={widget.id} />;
