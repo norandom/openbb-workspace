@@ -1,6 +1,7 @@
 # ruff: noqa: S101, PLR2004
 """Exercise the Workspace bridge with persisted sessions and a recording upstream."""
 
+import re
 from datetime import timedelta
 from uuid import UUID, uuid4
 
@@ -57,6 +58,7 @@ def inspect_assertion(request, subject, *, kid=KEY_ID, key=KEY):
     assert claims["sub"] == str(subject)
     assert type(claims["iat"]) is int and type(claims["exp"]) is int
     assert 0 < claims["exp"] - claims["iat"] <= 60
+    return claims
 
 
 def client_for(handler):
@@ -89,7 +91,7 @@ async def test_supported_endpoints_forward_only_contract_inputs(accounts, method
         assert request.url.path == PREFIX + path
         assert dict(request.url.params) == params
         assert await request.aread() == payload
-        inspect_assertion(request, owner)
+        assert "monitor_scope" not in inspect_assertion(request, owner)
         assert token not in str(request.headers)
         for header in ("cookie", "origin", "x-openbb-authorization", "x-user-id", "x-forwarded-host", "x-api-key"):
             assert header not in request.headers
@@ -245,7 +247,9 @@ async def test_monitor_requires_current_session_and_signs_fixed_path(accounts, m
 
     async def upstream(request):
         received.append(request)
-        inspect_assertion(request, owner)
+        claims = inspect_assertion(request, owner)
+        assert re.fullmatch(r"[a-f0-9]{64}", claims["monitor_scope"])
+        assert token not in str(claims)
         assert request.method == method
         assert str(request.url) == UPSTREAM_ORIGIN + path
         assert await request.aread() == body
@@ -360,3 +364,66 @@ async def test_monitor_refresh_floor_is_deployment_owned(accounts, monkeypatch, 
         assert invalid.status_code == 422 and name not in invalid.headers
         result = await client.post(MONITOR + "/resolve", headers=headers, json={})
         assert result.status_code == 200 and name not in result.headers
+
+
+async def test_monitor_scope_follows_login_and_ignores_browser_scope(accounts, caplog):
+    sessions, (owner, _) = accounts
+    original = await issue_session(sessions, owner)
+    scopes = []
+    supplied = "f" * 64
+
+    async def upstream(request):
+        scopes.append(inspect_assertion(request, owner)["monitor_scope"])
+        assert "x-monitor-scope" not in request.headers
+        return httpx.Response(200, json={"ok": True})
+
+    async with client_for(upstream) as client:
+        for operation in ("resolve", "evaluate"):
+            result = await client.post(
+                f"{MONITOR}/{operation}", headers={**bearer(original), "X-Monitor-Scope": supplied}, json={}
+            )
+            assert result.is_success
+        await revoke_session(sessions, original)
+        replacement = await issue_session(sessions, owner)
+        assert (await client.get(MONITOR + "/capabilities", headers=bearer(replacement))).is_success
+    assert scopes[0] == scopes[1] and scopes[0] != scopes[2]
+    assert supplied not in scopes
+    assert all(value not in caplog.text for value in (original, replacement, *scopes))
+
+
+@pytest.mark.parametrize("operation", ["evaluate", "export"])
+async def test_monitor_withholds_result_after_mid_request_revocation(accounts, operation, caplog):
+    sessions, (owner, _) = accounts
+    token = await issue_session(sessions, owner)
+
+    async def upstream(_request):
+        await revoke_session(sessions, token)
+        return httpx.Response(200, json={"data": "protected result"})
+
+    async with client_for(upstream) as client:
+        result = await client.post(f"{MONITOR}/{operation}", headers=bearer(token), json={})
+    assert result.status_code == 401
+    assert result.headers["cache-control"] == "private, no-store"
+    assert result.json()["code"] == "unauthorized"
+    assert "protected result" not in result.text
+    assert token not in caplog.text + result.text
+
+
+async def test_monitor_recheck_failure_hides_query_parameters(accounts, monkeypatch, caplog):
+    sessions, (owner, _) = accounts
+    token = await issue_session(sessions, owner)
+
+    async def unavailable(*_args):
+        raise RuntimeError(f"session lookup failed for {token}")
+
+    async def upstream(_request):
+        monkeypatch.setattr(auth_helpers.GetCurrentUser, "call_logic", unavailable)
+        return httpx.Response(200, json={"data": "protected result"})
+
+    async with client_for(upstream) as client:
+        result = await client.post(f"{MONITOR}/evaluate", headers=bearer(token), json={})
+    assert result.status_code == 503
+    assert result.headers["cache-control"] == "private, no-store"
+    assert result.json()["code"] == "modeling_unavailable"
+    assert "protected result" not in result.text
+    assert token not in caplog.text + result.text

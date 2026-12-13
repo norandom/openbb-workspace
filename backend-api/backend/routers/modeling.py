@@ -11,12 +11,13 @@ from uuid import uuid4
 import httpx
 from anyio import create_task_group, fail_after
 from anyio.lowlevel import checkpoint
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.requests import ClientDisconnect
 
 from api.auth_helpers import CustomRow, GetCurrentUser
 from api.modeling_identity import issue_assertion
+from api.monitor_session import recheck_monitor_session, verified_session_id
 from utilities import config
 
 _PREFIX = "/modeling/v1"
@@ -190,6 +191,7 @@ async def _forward(
     transport: httpx.AsyncBaseTransport | None,
     path: str,
     *,
+    monitor: bool = False,
     body: bytes | None = None,
     segments: tuple[str, ...] = (),
     query: tuple[str, ...] = (),
@@ -201,8 +203,9 @@ async def _forward(
         params = {name: request.query_params[name] for name in query if name in request.query_params}
         if request.method == "POST" and body is None:
             body = await _read_body(request)
+        assertion = issue_assertion(user.uuid, monitor_session=verified_session_id(user) if monitor else None)
         headers = {
-            "Authorization": f"Bearer {issue_assertion(user.uuid)}",
+            "Authorization": f"Bearer {assertion}",
             "Accept": "application/json",
             "Accept-Encoding": "identity",
         }
@@ -319,9 +322,24 @@ async def _monitor(request: Request, user: CustomRow, transport: httpx.AsyncBase
     response = None
     async with create_task_group() as group:
         group.start_soon(watch_disconnect)
-        response = await _forward(request, user, transport, path, body=body if request.method == "POST" else None)
+        response = await _forward(
+            request, user, transport, path, monitor=True, body=body if request.method == "POST" else None
+        )
         group.cancel_scope.cancel()
-    return response or _failure(503, "cancelled")
+    return await _release_monitor_response(user, response)
+
+
+async def _release_monitor_response(user: CustomRow, response: Response | None) -> Response:
+    if response is None:
+        return _failure(503, "cancelled")
+    try:
+        await recheck_monitor_session(user)
+    except HTTPException:
+        return _failure(401, "unauthorized")
+    except Exception:
+        # Lookup failures can contain query parameters. Keep credentials out of diagnostics.
+        return _failure(503, "modeling_unavailable", retryable=True)
+    return response
 
 
 def _register_monitor(operation: str, method: str) -> None:

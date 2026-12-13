@@ -6,6 +6,8 @@ from uuid import UUID
 
 import jwt
 
+from api.monitor_session import monitor_scope
+
 _MIN_KEY_BYTES = 32
 _ASSERTION_TTL_SECONDS = 60
 
@@ -14,7 +16,7 @@ class ModelingIdentityError(ValueError):
     """The Workspace identity assertion could not be issued."""
 
 
-def issue_assertion(user_id: UUID) -> str:
+def issue_assertion(user_id: UUID, *, monitor_session: UUID | None = None) -> str:
     """Sign the validated Workspace user ID with the dedicated current key."""
     kid = getenv("QFM_IDENTITY_CURRENT_KID")
     secret = getenv("QFM_IDENTITY_CURRENT_SECRET")
@@ -27,14 +29,17 @@ def issue_assertion(user_id: UUID) -> str:
     if len(key) < _MIN_KEY_BYTES or not isinstance(user_id, UUID):
         raise ModelingIdentityError("Modeling identity unavailable")
     issued = int(time())
+    claims = {
+        "iss": "qopenbb-workspace",
+        "aud": "qfm",
+        "sub": str(user_id),
+        "iat": issued,
+        "exp": issued + _ASSERTION_TTL_SECONDS,
+    }
+    if monitor_session is not None:
+        claims["monitor_scope"] = monitor_scope(key, monitor_session)
     return jwt.encode(
-        {
-            "iss": "qopenbb-workspace",
-            "aud": "qfm",
-            "sub": str(user_id),
-            "iat": issued,
-            "exp": issued + _ASSERTION_TTL_SECONDS,
-        },
+        claims,
         key,
         algorithm="HS256",
         headers={"kid": kid, "typ": "qfm-identity"},
