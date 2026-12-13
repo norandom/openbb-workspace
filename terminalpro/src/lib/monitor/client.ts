@@ -6,19 +6,58 @@ import {
   type Snapshot,
   validatedSnapshot,
 } from "./contract";
-import { MonitorError, monitorTransport } from "./transport";
+import { MonitorError, monitorTransport, type RefreshIntent } from "./transport";
 
-type Evaluate = (req: MonitorRequest, signal: AbortSignal) => Promise<unknown>;
+type Evaluate = (
+  req: MonitorRequest,
+  signal: AbortSignal,
+  refresh?: RefreshIntent,
+) => Promise<unknown>;
 export type PanelState = {
   status: "idle" | "loading" | "updating" | "ready" | "failed";
   prior: boolean;
   snapshot?: Snapshot;
   request?: MonitorRequest;
   error?: string;
+  refreshFailures?: Failure[];
   lastSuccess?: number;
   intervalMs?: number;
   paused: boolean;
 };
+
+function lastAcquired(snapshot: Snapshot) {
+  return snapshot.receipts.reduce<number | undefined>(
+    (latest, receipt) =>
+      Math.max(latest ?? Number.NEGATIVE_INFINITY, Date.parse(receipt.acquired)),
+    undefined,
+  );
+}
+
+function authorizedPrior(previous: Snapshot, refreshed: Snapshot) {
+  // Retain a whole publication only when the new response confirms every displayed instrument.
+  const access = refreshed.capabilities.filter((c) => c.dimension === "access");
+  const previousAccess = new Map(
+    previous.capabilities.flatMap((c) =>
+      c.dimension === "access" && c.status === "available"
+        ? [[c.instrument, c.evidence_revision] as const]
+        : [],
+    ),
+  );
+  const transient = new Set(["missing_data", "throttling", "timeout", "upstream"]);
+  const historyFailures = refreshed.failures.filter((f) => f.scope === "history");
+  return (
+    previous.observations.length > 0 &&
+    !refreshed.observations.length &&
+    historyFailures.length > 0 &&
+    historyFailures.every((f) => f.retryable && transient.has(f.code)) &&
+    access.every(
+      (c) =>
+        c.status === "available" &&
+        c.operations.includes("evaluate") &&
+        c.evidence_revision === previousAccess.get(c.instrument),
+    )
+  );
+}
 
 export function authenticatedMonitor(
   onChange: (state: PanelState) => void,
@@ -41,7 +80,9 @@ export function createMonitorClient(
   let lastStarted = Number.NEGATIVE_INFINITY;
   let floor = 0;
   let current: { copy: string; context: MonitorContext; identity: string } | undefined;
-  let work: { controller: AbortController; promise: Promise<void> } | undefined;
+  let work:
+    | { controller: AbortController; promise: Promise<void>; refresh?: RefreshIntent }
+    | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   function publish(next: PanelState) {
     state = next;
@@ -66,9 +107,13 @@ export function createMonitorClient(
     clearInterval(timer);
     publish({ status: "idle", prior: false, paused: false });
   }
-  async function run(req: MonitorRequest, controller: AbortController) {
+  async function run(
+    req: MonitorRequest,
+    controller: AbortController,
+    refresh?: RefreshIntent,
+  ) {
     try {
-      const raw = await evaluate(req, controller.signal);
+      const raw = await evaluate(req, controller.signal, refresh);
       if (controller.signal.aborted) return;
       const snapshot = await validatedSnapshot(req, raw);
       if (
@@ -78,17 +123,22 @@ export function createMonitorClient(
       )
         return;
       work = undefined;
-      const success =
-        snapshot.capabilities.some(
-          (c) => c.dimension === "access" && c.status === "available",
-        ) || !snapshot.failures.length;
+      if (refresh && state.snapshot && authorizedPrior(state.snapshot, snapshot)) {
+        publish({
+          ...state,
+          status: "failed",
+          prior: true,
+          refreshFailures: snapshot.failures,
+        });
+        return;
+      }
       publish({
         ...state,
         status: "ready",
         snapshot,
         request: req,
         prior: false,
-        lastSuccess: success ? Date.now() : state.lastSuccess,
+        lastSuccess: lastAcquired(snapshot),
       });
     } catch (error) {
       if (
@@ -113,7 +163,7 @@ export function createMonitorClient(
       });
     }
   }
-  function start(same: boolean) {
+  function start(refresh?: RefreshIntent) {
     if (!current) return Promise.resolve();
     if (work) return work.promise;
     lastStarted = Date.now();
@@ -121,32 +171,33 @@ export function createMonitorClient(
     const req = { ...current.context, generation };
     const controller = new AbortController();
     const done = Promise.withResolvers<void>();
-    work = { controller, promise: done.promise };
-    const snapshot = same ? state.snapshot : undefined;
+    work = { controller, promise: done.promise, refresh };
+    const snapshot = refresh ? state.snapshot : undefined;
     publish({
       status: snapshot ? "updating" : "loading",
       prior: !!snapshot,
       snapshot,
       request: snapshot ? state.request : req,
-      lastSuccess: same ? state.lastSuccess : undefined,
+      lastSuccess: refresh ? state.lastSuccess : undefined,
       paused: state.paused,
       intervalMs: state.intervalMs,
     });
-    if (!controller.signal.aborted) done.resolve(run(req, controller));
+    if (!controller.signal.aborted) done.resolve(run(req, controller, refresh));
     else done.resolve();
     return done.promise;
   }
-  function refresh() {
+  function refresh(intent: RefreshIntent = "manual") {
     if (changedSession()) return Promise.resolve();
-    if (work) return work.promise;
+    if (work?.refresh) return work.promise;
     if (Date.now() - lastStarted < floor) return Promise.resolve();
     if (
-      state.snapshot?.failures.some(
+      (state.refreshFailures ?? state.snapshot?.failures)?.some(
         (f) => f.retry_at && Date.parse(f.retry_at) > Date.now(),
       )
     )
       return Promise.resolve();
-    return start(true);
+    if (work) cancel();
+    return start(intent);
   }
   function load(copy: string, context: MonitorContext) {
     changedSession();
@@ -162,26 +213,25 @@ export function createMonitorClient(
     work?.controller.abort();
     work = undefined;
     current = { copy, context: parsed.data, identity };
-    return start(false);
+    return start();
   }
   function retry(failure: Failure) {
-    return failure.retryable && state.snapshot?.failures.includes(failure)
+    return failure.retryable &&
+      (state.refreshFailures ?? state.snapshot?.failures)?.includes(failure)
       ? refresh()
       : Promise.resolve();
   }
   function tick() {
-    if (!document.hidden && !work) void refresh();
+    if (!document.hidden && !work) void refresh("scheduled");
   }
   function schedule(requestedMs?: number, budgetFloorMs?: number) {
     if (changedSession()) return;
     clearInterval(timer);
-    const known = [requestedMs, budgetFloorMs].every(
-      (n) => n !== undefined && Number.isSafeInteger(n) && n > 0 && n <= 2147483647,
-    );
-    const intervalMs = known
-      ? Math.max(requestedMs ?? 0, budgetFloorMs ?? 0)
-      : undefined;
-    floor = intervalMs ? (budgetFloorMs ?? 0) : 0;
+    const valid = (ms: number | undefined): ms is number =>
+      ms !== undefined && Number.isSafeInteger(ms) && ms > 0 && ms <= 2147483647;
+    floor = valid(budgetFloorMs) ? budgetFloorMs : 0;
+    const intervalMs =
+      floor && valid(requestedMs) ? Math.max(floor, requestedMs) : undefined;
     if (intervalMs) timer = setInterval(tick, intervalMs);
     publish({ ...state, intervalMs, paused: false });
   }
@@ -194,7 +244,7 @@ export function createMonitorClient(
     if (changedSession()) return Promise.resolve();
     if (!state.paused || !state.intervalMs) return Promise.resolve();
     schedule(state.intervalMs, floor);
-    return document.hidden ? Promise.resolve() : refresh();
+    return document.hidden ? Promise.resolve() : refresh("scheduled");
   }
   return {
     get state() {

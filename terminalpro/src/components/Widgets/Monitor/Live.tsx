@@ -49,7 +49,7 @@ type Publication = Pick<ViewInput, "projection" | "snapshot" | "request">;
 const cache = new WeakMap<GroupState["snapshot"] & object, Publication>();
 function checked(p: GroupState, scale: Scale) {
   const { snapshot, request } = p;
-  if (!snapshot || !request || p.status !== "ready") return;
+  if (!snapshot || !request || (p.status !== "ready" && !p.prior)) return;
   let result = cache.get(snapshot);
   if (!result || result.projection.levels[0]?.scale !== scale) {
     result = { request, snapshot, projection: project(snapshot, scale, request) };

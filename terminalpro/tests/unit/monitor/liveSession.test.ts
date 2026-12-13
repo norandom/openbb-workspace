@@ -14,7 +14,7 @@ it("groups the stock cohort with the benchmark and preserves independent indices
   expect(panels[0].comparison).toBe(members[2]);
   expect(panels[1].comparison).toBeNull();
 });
-function create(floor: string, verify = async () => "verified") {
+function create(floor: string, verify = async () => "verified", context = req) {
   const send = vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith("capabilities"))
       return Response.json(
@@ -40,7 +40,7 @@ function create(floor: string, verify = async () => "verified") {
     verify,
     () => {},
   );
-  const contexts = groups(req);
+  const contexts = groups(context);
   return { session, send, contexts, read: () => session.panels(contexts)[0] };
 }
 it("honors the authenticated deployment floor, pause, revalidation and disposal", async () => {
@@ -108,4 +108,145 @@ it("requests a comparison only for a group containing two distinct operands", ()
     expect(groups({ ...context, comparison }).every((p) => p.scope === "monitor")).toBe(
       true,
     );
+});
+
+it("keeps remount ordinary and transports due manual and scheduled refresh outside the financial body", async () => {
+  vi.useFakeTimers();
+  const { session, send, contexts, read } = create("2000");
+  session.reconcile(contexts);
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  await session.discover();
+  read().retry();
+  const evaluations = () => send.mock.calls.filter(([url]) => url.endsWith("evaluate"));
+  expect(evaluations()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(2000);
+  read().retry();
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  session.schedule(1000);
+  await vi.advanceTimersByTimeAsync(2000);
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  session.schedule();
+  session.reconcile([]);
+  session.reconcile(contexts);
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  const calls = evaluations().map(([, init]) => init);
+  expect(
+    calls.map((init) => new Headers(init.headers).get("X-QOpenBB-Refresh")),
+  ).toEqual([null, "manual", "scheduled", null]);
+  expect(calls.map(({ body }) => JSON.parse(String(body)))).toEqual(
+    calls.map((_, i) => ({ ...contexts[0], generation: i + 1 })),
+  );
+  expect(read().lastSuccess).toBe(Date.parse(example().receipts[0].acquired));
+  session.clear();
+});
+
+it.each([
+  "revoked",
+  "revised",
+] as const)("retains dated Macro data through a timeout and withdraws it when access is %s", async (change) => {
+  const { session, send, contexts, read } = create("", undefined, {
+    ...req,
+    role: "macro",
+    scope: "monitor",
+  });
+  session.reconcile(contexts);
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  const original = read().snapshot;
+  const stamp = read().lastSuccess;
+  function failed(outcome: "same" | "revoked" | "revised") {
+    send.mockImplementationOnce(async (_url, init) => {
+      const current = JSON.parse(String(init.body));
+      const data = example();
+      const authorized = outcome !== "revoked";
+      const code = authorized ? "timeout" : "entitlement";
+      return Response.json({
+        ...data,
+        generation: current.generation,
+        request_digest: await requestDigest(current),
+        observations: [],
+        findings: [],
+        receipts: [],
+        failures: [
+          { scope: "history", code, instruments: ["A"], retryable: authorized },
+          {
+            scope: "curve",
+            code: "unsupported_feed",
+            instruments: ["A"],
+            retryable: false,
+          },
+          {
+            scope: "calendar",
+            code: "unsupported_feed",
+            instruments: ["A"],
+            retryable: false,
+          },
+        ],
+        capabilities: authorized
+          ? data.capabilities.flatMap((c) =>
+              c.dimension === "access" && c.status === "available"
+                ? [
+                    {
+                      ...c,
+                      evidence_revision:
+                        outcome === "revised" ? "f".repeat(64) : c.evidence_revision,
+                    },
+                  ]
+                : [],
+            )
+          : [
+              {
+                instrument: "A",
+                dimension: "access",
+                status: "unavailable",
+                reason: code,
+              },
+            ],
+      });
+    });
+  }
+  failed("same");
+  read().retry();
+  await vi.waitFor(() => expect(read().status).toBe("failed"));
+  expect(read().prior).toBe(true);
+  expect(read().snapshot).toBe(original);
+  expect(read().lastSuccess).toBe(stamp);
+  expect(read().refreshFailures?.[0].code).toBe("timeout");
+  failed(change);
+  read().retry();
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  expect(read().prior).toBe(false);
+  expect(read().snapshot?.observations).toEqual([]);
+  expect(read().lastSuccess).toBeUndefined();
+  session.clear();
+});
+
+it("supersedes a pending ordinary navigation read with an intentional manual refresh", async () => {
+  const { session, send, contexts, read } = create("");
+  const first = Promise.withResolvers<Response>();
+  send.mockImplementationOnce(() => first.promise);
+  session.reconcile(contexts);
+  read().retry();
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  expect(send.mock.calls[0][1].signal?.aborted).toBe(true);
+  expect(new Headers(send.mock.calls[1][1].headers).get("X-QOpenBB-Refresh")).toBe(
+    "manual",
+  );
+  first.resolve(Response.json({}));
+  expect(read().request?.generation).toBe(2);
+  session.clear();
+});
+
+it("stops a running schedule if renewed budget discovery is unavailable", async () => {
+  vi.useFakeTimers();
+  const { session, send, contexts, read } = create("2000");
+  await session.discover();
+  session.reconcile(contexts);
+  await vi.waitFor(() => expect(read().status).toBe("ready"));
+  session.schedule(2000);
+  send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await session.discover();
+  expect(session.cadence.interval).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(send.mock.calls.filter(([url]) => url.endsWith("evaluate"))).toHaveLength(1);
+  session.clear();
 });

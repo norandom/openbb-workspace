@@ -427,3 +427,30 @@ async def test_monitor_recheck_failure_hides_query_parameters(accounts, monkeypa
     assert result.json()["code"] == "modeling_unavailable"
     assert "protected result" not in result.text
     assert token not in caplog.text + result.text
+
+
+async def test_monitor_forwards_only_single_evaluate_refresh_intent(accounts, monkeypatch):
+    sessions, (owner, _) = accounts
+    name = "X-QOpenBB-Refresh"
+    calls = []
+
+    async def upstream(request):
+        inspect_assertion(request, owner)
+        calls.append((request.headers.get_list(name), await request.aread()))
+        return httpx.Response(200, json={})
+
+    async with client_for(upstream) as client:
+        client.headers.update(bearer(await issue_session(sessions, owner)))
+        path = MONITOR + "/evaluate"
+        monkeypatch.delenv("QOPENBB_MONITOR_REFRESH_FLOOR_MS", raising=False)
+        assert (await client.post(path, headers={name: "scheduled"}, content=b"{}")).status_code == 422
+        monkeypatch.setenv("QOPENBB_MONITOR_REFRESH_FLOOR_MS", "60000")
+        for value in (None, "manual", "scheduled"):
+            headers = {name: value} if value else {}
+            assert (await client.post(path, headers=headers, content=b"{}")).is_success
+        for headers in [[(name, "manual"), (name, "manual")], [(name, "manual, scheduled")], [(name, "")]]:
+            assert (await client.post(path, headers=headers, json={})).status_code == 422
+        for operation, method in [("resolve", "POST"), ("export", "POST"), ("capabilities", "GET")]:
+            result = await client.request(method, MONITOR + "/" + operation, headers={name: "manual"})
+            assert result.status_code == 422
+    assert calls == [([], b"{}"), (["manual"], b"{}"), (["scheduled"], b"{}")]

@@ -112,7 +112,8 @@ it("links the checked change, source, authenticated export and refresh without s
   await screen.findByText(/Blocked · check access/);
   expect(send.mock.calls.at(-1)?.[0]).toMatch(/export$/);
   fireEvent.click(screen.getByText("Refresh"));
-  expect(screen.queryByText("Plot")).toBeNull();
+  expect(screen.getByText("Plot")).toBeVisible();
+  expect(screen.getByText(/Prior data.*A.*2026-03-03T22:00:00/)).toBeVisible();
   expect(screen.getByText(/eligible · Updating/)).toBeVisible();
   pending.resolve(new Response(null, { status: 429 }));
   await screen.findByText("throttling");
@@ -188,4 +189,49 @@ it("clears every group on access revocation", async () => {
   await screen.findByText(/Sign in/);
   expect(screen.queryByText("Plot")).toBeNull();
   expect(screen.queryByText("Export selection")).toBeNull();
+});
+
+it("keeps the original labeled Macro plot and shows a retry time when another tab consumed the refresh budget", async () => {
+  const retryAt = new Date(Date.now() + 60000).toISOString();
+  const load = vi.fn(async (r: MonitorRequest) => {
+    const data = await response(r);
+    if (r.generation === 1) return Response.json(data);
+    return Response.json({
+      ...data,
+      capabilities: data.capabilities.filter((c) => c.dimension === "access"),
+      receipts: [],
+      observations: [],
+      findings: [],
+      failures: [
+        {
+          scope: "history",
+          code: "throttling",
+          instruments: r.members,
+          retryable: true,
+          retry_at: retryAt,
+        },
+        {
+          scope: "curve",
+          code: "unsupported_feed",
+          instruments: r.members,
+          retryable: false,
+        },
+        {
+          scope: "calendar",
+          code: "unsupported_feed",
+          instruments: r.members,
+          retryable: false,
+        },
+      ],
+    });
+  });
+  mount(load);
+  await screen.findByText("Plot");
+  fireEvent.click(screen.getByText("Refresh"));
+  fireEvent.click(await screen.findByText(/eligible · Issues/));
+  expect(screen.getByText(/Prior data.*A.*2026-03-03T22:00:00/)).toBeVisible();
+  expect(screen.getByText("Plot")).toBeVisible();
+  expect(screen.getByText(new RegExp(`retry after ${retryAt}`))).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Retry A/i }));
+  expect(load).toHaveBeenCalledTimes(2);
 });

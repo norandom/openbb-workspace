@@ -191,7 +191,7 @@ async def _forward(
     transport: httpx.AsyncBaseTransport | None,
     path: str,
     *,
-    monitor: bool = False,
+    monitor_headers: dict[str, str] | None = None,
     body: bytes | None = None,
     segments: tuple[str, ...] = (),
     query: tuple[str, ...] = (),
@@ -203,11 +203,13 @@ async def _forward(
         params = {name: request.query_params[name] for name in query if name in request.query_params}
         if request.method == "POST" and body is None:
             body = await _read_body(request)
-        assertion = issue_assertion(user.uuid, monitor_session=verified_session_id(user) if monitor else None)
+        monitor_session = verified_session_id(user) if monitor_headers is not None else None
+        assertion = issue_assertion(user.uuid, monitor_session=monitor_session)
         headers = {
             "Authorization": f"Bearer {assertion}",
             "Accept": "application/json",
             "Accept-Encoding": "identity",
+            **(monitor_headers or {}),
         }
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -296,6 +298,25 @@ async def get_model_output(
     )
 
 
+def _refresh_floor() -> str | None:
+    # The deployment sizes this interval for a complete watchlist, including every provider and retry.
+    floor = os.environ.get("QOPENBB_MONITOR_REFRESH_FLOOR_MS", "")
+    if re.fullmatch(r"[1-9][0-9]{0,9}", floor) and int(floor) <= _MAX_BROWSER_INTERVAL_MS:
+        return floor
+    return None
+
+
+def _refresh_headers(request: Request, path: str) -> dict[str, str]:
+    intents = request.headers.getlist("x-qopenbb-refresh")
+    if not intents:
+        return {}
+    if path != "/monitor/v1/evaluate" or intents not in (["manual"], ["scheduled"]):
+        raise BridgeError(422, "invalid_request")
+    if intents == ["scheduled"] and _refresh_floor() is None:
+        raise BridgeError(422, "invalid_request")
+    return {"X-QOpenBB-Refresh": intents[0]}
+
+
 async def _monitor(request: Request, user: CustomRow, transport: httpx.AsyncBaseTransport | None, path: str) -> Response:
     origins = request.headers.getlist("origin")
     if origins and origins != [config.settings.PROURL.rstrip("/")]:
@@ -303,6 +324,7 @@ async def _monitor(request: Request, user: CustomRow, transport: httpx.AsyncBase
     if request.scope["query_string"]:
         return _failure(422, "invalid_request")
     try:
+        monitor_headers = _refresh_headers(request, path)
         body = await _read_body(request)
         if request.method == "GET" and body:
             raise BridgeError(422, "invalid_request")
@@ -323,7 +345,8 @@ async def _monitor(request: Request, user: CustomRow, transport: httpx.AsyncBase
     async with create_task_group() as group:
         group.start_soon(watch_disconnect)
         response = await _forward(
-            request, user, transport, path, monitor=True, body=body if request.method == "POST" else None
+            request, user, transport, path, monitor_headers=monitor_headers,
+            body=body if request.method == "POST" else None,
         )
         group.cancel_scope.cancel()
     return await _release_monitor_response(user, response)
@@ -348,11 +371,8 @@ def _register_monitor(operation: str, method: str) -> None:
     async def route(request: Request, user: CurrentUser, transport: ModelingTransport):
         response = await _monitor(request, user, transport, path)
         response.headers["Cache-Control"] = "private, no-store"
-        if operation == "capabilities" and response.status_code == HTTPStatus.OK:
-            # This budget covers a complete watchlist, including every provider and retry.
-            floor = os.environ.get("QOPENBB_MONITOR_REFRESH_FLOOR_MS", "")
-            if re.fullmatch(r"[1-9][0-9]{0,9}", floor) and int(floor) <= _MAX_BROWSER_INTERVAL_MS:
-                response.headers["X-QOpenBB-Refresh-Floor-Ms"] = floor
+        if operation == "capabilities" and response.status_code == HTTPStatus.OK and (floor := _refresh_floor()):
+            response.headers["X-QOpenBB-Refresh-Floor-Ms"] = floor
         return response
 
     router.add_api_route(path, route, methods=[method], name=f"monitor_{operation}")

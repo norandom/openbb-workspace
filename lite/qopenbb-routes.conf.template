@@ -15,6 +15,23 @@ location ^~ /modeling/v1/ {
   proxy_set_header X-Forwarded-Proto ${PUBLIC_SCHEME};
   proxy_read_timeout 75s;
   proxy_intercept_errors off;
+  # Preserve separate refresh fields through nginx 1.22 for strict validation.
+  # Workspace builds a new allowlisted request for the private listener.
+  location ^~ /modeling/v1/monitor/v1/ {
+    proxy_pass http://openbb_backend;
+    proxy_pass_request_headers on;
+    proxy_set_header Host ${PUBLIC_HOST};
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Cookie "";
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Forwarded-Host "";
+    proxy_set_header X-Forwarded-Proto ${PUBLIC_SCHEME};
+    proxy_set_header X-Real-IP "";
+    proxy_set_header X-User-Id "";
+    proxy_set_header X-QOpenBB-Session "";
+    proxy_set_header X-QOpenBB-Identity "";
+  }
 }
 location = /data/modeling { return 404; }
 location ^~ /data/modeling/ { return 404; }

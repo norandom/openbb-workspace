@@ -9,6 +9,8 @@ import {
   validatedSnapshot,
 } from "./contract";
 
+export type RefreshIntent = "manual" | "scheduled";
+
 export class MonitorError extends Error {}
 export function monitorTransport(
   getToken: () => string | null | undefined,
@@ -18,7 +20,7 @@ export function monitorTransport(
     operation: "capabilities" | "resolve" | "evaluate" | "export",
     signal: AbortSignal,
     body?: unknown,
-    headers?: (values: Headers) => void,
+    options?: { refresh?: RefreshIntent; responseHeaders?: (values: Headers) => void },
   ) {
     const token = getToken();
     if (!token) throw new MonitorError("access_denied");
@@ -30,6 +32,7 @@ export function monitorTransport(
       credentials: "same-origin",
       headers: {
         Authorization: `Bearer ${token}`,
+        ...(options?.refresh ? { "X-QOpenBB-Refresh": options.refresh } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
@@ -58,15 +61,17 @@ export function monitorTransport(
     }
     const data: unknown = await response.json();
     if (token !== getToken()) throw new MonitorError("access_denied");
-    headers?.(response.headers);
+    options?.responseHeaders?.(response.headers);
     return data;
   }
   return {
     async refreshFloor(signal: AbortSignal) {
       let value: string | null = null;
       capabilities.parse(
-        await send("capabilities", signal, undefined, (headers) => {
-          value = headers.get("X-QOpenBB-Refresh-Floor-Ms");
+        await send("capabilities", signal, undefined, {
+          responseHeaders: (headers) => {
+            value = headers.get("X-QOpenBB-Refresh-Floor-Ms");
+          },
         }),
       );
       const ms = Number(value);
@@ -81,9 +86,13 @@ export function monitorTransport(
         throw new MonitorError("invalid_response");
       return result;
     },
-    async evaluate(input: z.infer<typeof request>, signal: AbortSignal) {
+    async evaluate(
+      input: z.infer<typeof request>,
+      signal: AbortSignal,
+      refresh?: RefreshIntent,
+    ) {
       const req = request.parse(input);
-      return validatedSnapshot(req, await send("evaluate", signal, req));
+      return validatedSnapshot(req, await send("evaluate", signal, req, { refresh }));
     },
     async export(input: z.infer<typeof exportRequest>, signal: AbortSignal) {
       const req = exportRequest.parse(input);

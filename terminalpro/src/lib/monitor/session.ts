@@ -57,6 +57,7 @@ export function liveSession(
   verify: (digest: string) => Promise<string>,
   update: () => void,
 ) {
+  const owner = token();
   const transport = monitorTransport(token);
   const entries = new Map<string, Entry>();
   let interval: number | undefined;
@@ -122,30 +123,35 @@ export function liveSession(
     }
   }
   async function discover() {
+    discovery?.abort();
     const work = new AbortController();
     discovery = work;
+    let ms: number | undefined;
     try {
-      const ms = await transport.refreshFloor(work.signal);
-      if (!work.signal.aborted) {
-        floor = ms;
-        update();
-      }
+      ms = await transport.refreshFloor(work.signal);
     } catch (err) {
       if (
         !work.signal.aborted &&
         err instanceof MonitorError &&
         err.message === "access_denied"
       )
-        revoke();
+        return revoke();
     }
+    if (work.signal.aborted) return;
+    floor = ms;
+    if (!floor) interval = undefined;
+    else if (interval) interval = Math.max(interval, floor);
+    for (const { client } of entries.values()) configure(client);
+    update();
   }
   function panels(contexts: MonitorContext[]): GroupState[] {
+    const authorized = !!owner && owner === token() && !denied;
     return contexts.map((context) => {
-      const entry = entries.get(JSON.stringify(context));
+      const entry = authorized ? entries.get(JSON.stringify(context)) : undefined;
       const retry = () => void entry?.client.refresh();
       const state: PanelState = entry?.state ?? {
-        status: denied ? "failed" : "loading",
-        error: denied ? "access_denied" : undefined,
+        status: authorized ? "loading" : "failed",
+        error: authorized ? undefined : "access_denied",
         paused: false,
         prior: false,
       };

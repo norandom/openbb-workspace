@@ -42,7 +42,15 @@ async function response(req: MonitorRequest) {
       evidence_revision: "v",
     })),
     observations: [],
-    receipts: [],
+    receipts: [
+      {
+        key: "r",
+        provider: "fred",
+        operation: "history",
+        acquired: new Date().toISOString(),
+        content_sha256: "b".repeat(64),
+      },
+    ],
     calendars: [],
     cohorts: [],
     findings: [],

@@ -113,7 +113,7 @@ export function issues(panel: GroupState, id: string) {
   const { snapshot, status, error } = panel;
   if (status === "loading" || status === "updating") return "Updating";
   if (error) return error.replaceAll("_", " ");
-  const failures = snapshot?.failures.filter(
+  const failures = (panel.refreshFailures ?? snapshot?.failures)?.filter(
     (f) => f.instruments.includes(id) && f.scope === "history",
   );
   return failures?.map((f) => f.code.replaceAll("_", " ")).join(", ");
@@ -134,7 +134,7 @@ function Report({ panel }: { panel: GroupState }) {
             </p>
           ),
       )}
-      {snapshot?.failures.map((f) => (
+      {(panel.refreshFailures ?? snapshot?.failures)?.map((f) => (
         <p key={JSON.stringify(f)}>
           {f.instruments.map(instrumentLabel).join(", ")} · {f.scope} ·{" "}
           {f.code.replaceAll("_", " ")} {f.retry_at && `retry after ${f.retry_at}`}
@@ -154,7 +154,9 @@ function Summary(options: Options) {
   const { denied, interval, paused } = session.cadence;
   const pending = panels.some((p) => ["updating", "loading"].includes(p.status));
   const failures = panels.some(
-    (p) => p.error || p.snapshot?.failures.some((f) => f.scope === "history"),
+    (p) =>
+      p.error ||
+      (p.refreshFailures ?? p.snapshot?.failures)?.some((f) => f.scope === "history"),
   );
   return (
     <>
@@ -175,6 +177,16 @@ function Summary(options: Options) {
                   ? `${interval / 1000}s`
                   : "Manual"}
       </button>
+      {panels.map(
+        (p) =>
+          p.prior &&
+          p.lastSuccess !== undefined && (
+            <span key={JSON.stringify(p.context.members)}>
+              Prior data · {p.context.members.map(instrumentLabel).join(", ")} · last
+              acquired {new Date(p.lastSuccess).toISOString()}
+            </span>
+          ),
+      )}
       {dialog && (
         <Dialog title={dialog} close={() => open(undefined)}>
           {dialog === "Filter" ? (
