@@ -1,4 +1,13 @@
+import {
+  fieldNames,
+  income,
+  incompatible,
+  selectNative,
+  sourceRow,
+  visibleIndices,
+} from "./nativeTableRows";
 import "./chartSourceTable.css";
+import type { RefObject } from "react";
 import { useCallback, useMemo, useRef } from "react";
 import DraggableCard from "~/components/DraggableCard";
 import { HideOnResize } from "~/components/DraggableCard/SetLoadingOnResize";
@@ -7,24 +16,37 @@ import { useWidgetContext } from "~/components/Widget.context";
 import ObservationInspector from "~/components/Widgets/CompanyResearch/ObservationInspector";
 import { FINANCIAL_RATIOS } from "~/components/Widgets/Equity/ComparisonAnalysis/constants";
 import { useStateReducer } from "~/hooks/useStateReducer";
+import type { FinancialEvidence } from "~/lib/companyResearch/financialEnvelope";
+import { galleryDatasets, type SpecialistSource } from "~/lib/exploration/recipe";
+
+import { useAppStore } from "~/lib/state/app";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { cn } from "~/lib/utils";
 import { getContextMenuItems, onPivotModeChanged } from "./AgGridUtils";
 import { ChartViewButton, ChartViewElement } from "./Chart/AgChartView";
+import { useReopenSource } from "./Chart/ExploreEntry";
 import useChartOptions, {
   useChartToolPanelAction,
 } from "./Chart/hooks/useChartOptions";
+import { SpecialistEntry } from "./Chart/SpecialistEntry";
 import { FRED_WIDGET } from "./fredExploration";
 import {
   AgGridProvider,
   useAgExportFuncs,
+  useAgGridContext,
   useColumnVisibility,
   useQuickActionsSettings,
 } from "./hooks";
 import type { AgGridEvents } from "./hooks/types";
 import { PeriodParams, useWidgetParamsPositions } from "./NavBar/QueryParams";
+import { nativeEdition } from "./nativeEdition";
 import TableSettings from "./SubMenus/TableSettings";
-import { FredActions, tableRowSelection } from "./TableExploration";
+import {
+  captureTableReturn,
+  FredActions,
+  tableRowSelection,
+  useTableRevision,
+} from "./TableExploration";
 
 import { type AgGridTableState, useGetTableData } from "./useTableData";
 
@@ -42,6 +64,9 @@ export default function AgGridTable() {
   const { updateWidget, widget, widgetFromJSON } = useWidgetContext();
 
   const fred = String(widget.widgetId) === FRED_WIDGET;
+  const native =
+    String(widget.widgetId) === income ||
+    Object.hasOwn(galleryDatasets, String(widget.widgetId));
   const pane = useRef<HTMLDivElement>(null);
   const decimalDigits = useShallowThemeStore((s) => s.decimalDigits);
 
@@ -203,6 +228,13 @@ export default function AgGridTable() {
           {reconciliation.reason}
         </p>
       )}
+      {native && (
+        <NativeActions
+          evidence={lifecycle.evidence}
+          pane={pane}
+          widget={String(widget.widgetId)}
+        />
+      )}
       {fred && <FredActions lifecycle={lifecycle} pane={pane} />}
       <div className={paired ? "qopenbb-chart-pair" : "contents"}>
         <div className={paired ? "qopenbb-chart-pair-layout" : "contents"}>
@@ -231,7 +263,7 @@ export default function AgGridTable() {
               </h3>
             )}
             <AgGridProvider
-              {...(fred && { rowSelection: tableRowSelection })}
+              {...((fred || native) && { rowSelection: tableRowSelection })}
               columnDefs={columnDefs}
               rowData={rowData}
               getContextMenuItems={contextMenuItems}
@@ -250,5 +282,115 @@ export default function AgGridTable() {
         )}
       </HideOnResize>
     </DraggableCard>
+  );
+}
+
+function LiveDestination({ symbol }: { symbol: string }) {
+  const href = useAppStore((s) => {
+    for (const [id, item] of Object.entries(s.items ?? {})) {
+      const target = item.data?.widgets?.find(
+        (w) =>
+          !w.disabled &&
+          String(w.widgetId) === "equity_price_historical_fmp_obb" &&
+          w.storage?.params?.symbol === symbol,
+      );
+      if (target)
+        return `/app/${encodeURIComponent(id)}?tab=${encodeURIComponent(target.innerTab ?? "")}`;
+    }
+  });
+  return href ? (
+    <a href={href} target="_blank" rel="noreferrer">
+      Start live investigation · {symbol}
+    </a>
+  ) : (
+    <span>
+      Start live investigation unavailable · no installed price view for {symbol}
+    </span>
+  );
+}
+
+export function NativeActions({
+  widget,
+  evidence,
+  pane,
+}: {
+  widget: string;
+  evidence: FinancialEvidence | null;
+  pane: RefObject<HTMLElement | null>;
+}) {
+  const { gridRef } = useAgGridContext();
+  const api = gridRef.current?.api;
+  useTableRevision(api);
+  const reopened = useReopenSource();
+  const saved =
+    reopened && reopened.widget === widget && "field" in reopened
+      ? reopened
+      : undefined;
+  const edition = evidence && nativeEdition(widget, evidence);
+  const fields = edition ? fieldNames(edition) : [];
+  const focused = api?.getFocusedCell()?.column.getColId();
+  const field =
+    saved?.field ??
+    (focused && fields.includes(focused)
+      ? focused
+      : fields.includes("revenue")
+        ? "revenue"
+        : fields[0]);
+  const original = evidence?.originalRows ?? [];
+  const indices = saved
+    ? original.map((_, i) => i)
+    : api && !api.isDestroyed()
+      ? visibleIndices(api, original, field)
+      : [];
+  const rows =
+    edition && field && fields.includes(field)
+      ? indices.map((i) => sourceRow(edition, original[i], i, field))
+      : [];
+  const label =
+    widget === income ? "Starter income statement" : "Fixed historical gallery";
+  if (!edition || !rows.length || rows.some((row) => !row))
+    return (
+      <span role="status">{label} · Explore unavailable for these observations</span>
+    );
+  const { included, measures } = selectNative(
+    edition,
+    original,
+    rows,
+    fields,
+    indices,
+    saved,
+  );
+  if (!included.length)
+    return <span role="status">{label} · No matching observations</span>;
+  if (incompatible(included))
+    return (
+      <span role="status">{label} · Select one listing and compatible periods</span>
+    );
+  const dates = included.map((r) => r.ref.period).sort();
+  const symbol = included[0].ref.instrument;
+  const source: SpecialistSource = {
+    widget: widget as SpecialistSource["widget"],
+    symbol,
+    field,
+    start: dates[0],
+    end: dates[dates.length - 1],
+    cutoff: edition.kind === "income" ? edition.revision : edition.meta.observationEnd,
+    edition: edition.kind === "income" ? "live" : "historical",
+  };
+  return (
+    <div className="qopenbb-fred-selection">
+      <span>
+        {label} · {edition.revision} · {field} · {included.length} included ·{" "}
+        {original.length - included.length} excluded
+      </span>
+      <SpecialistEntry
+        title={`${label} · ${edition.kind === "gallery" ? edition.revision : included[0].ref.basis}`}
+        rows={measures}
+        source={source}
+        savedTarget={!!saved}
+        captureReturn={() => captureTableReturn(api, pane.current)}
+      />
+      {edition.kind === "gallery" && <LiveDestination symbol={symbol} />}
+    </div>
   );
 }
