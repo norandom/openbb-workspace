@@ -50,7 +50,7 @@ export type GroupState = PanelState & {
   retry: () => void;
 };
 type Client = ReturnType<typeof createMonitorClient>;
-type Entry = { client: Client; state: PanelState };
+type Entry = { client: Client; state: PanelState; derived: boolean };
 export function liveSession(
   copy: string,
   token: () => string | null | undefined,
@@ -66,6 +66,22 @@ export function liveSession(
   let discovery: AbortController | undefined;
   let denied = false;
   let generation = 0;
+  // A grant refusal in either window retires earlier publications of that instrument.
+  const deniedAt = new Map<string, number>();
+  function recordDenials(state: PanelState) {
+    if (state.status !== "ready" || !state.snapshot) return;
+    for (const cap of state.snapshot.capabilities) {
+      if (
+        cap.dimension === "access" &&
+        cap.status === "unavailable" &&
+        ["authentication", "entitlement", "access_denied"].includes(cap.reason)
+      )
+        deniedAt.set(
+          cap.instrument,
+          Math.max(state.snapshot.generation, deniedAt.get(cap.instrument) ?? 0),
+        );
+    }
+  }
   async function evaluate(...args: Parameters<typeof transport.evaluate>) {
     const result = await transport.evaluate(...args);
     try {
@@ -88,12 +104,13 @@ export function liveSession(
     client.schedule(interval, floor);
     if (paused) client.pause();
   }
-  function attach(key: string, context: MonitorContext) {
+  function attach(key: string, context: MonitorContext, derived: boolean) {
     const client = createMonitorClient(
       (state) => {
         const entry = entries.get(key);
         if (!entry || entry.client !== client) return;
         if (state.error === "access_denied") return revoke();
+        recordDenials(state);
         entry.state = state;
         update();
       },
@@ -101,22 +118,25 @@ export function liveSession(
       token,
       () => ++generation,
     );
-    entries.set(key, { client, state: client.state });
-    configure(client);
+    entries.set(key, { client, state: client.state, derived });
+    if (!derived) configure(client);
     void client.load(copy, context);
   }
-  function reconcile(contexts: MonitorContext[]) {
+  function reconcile(contexts: MonitorContext[], derived?: MonitorContext) {
     if (denied) return;
     const needed = new Map(contexts.map((c) => [JSON.stringify(c), c]));
+    if (derived) needed.set(JSON.stringify(derived), derived);
     for (const [key, { client }] of entries)
       if (!needed.has(key)) {
         entries.delete(key);
         client.dispose();
       }
-    for (const [key, context] of needed) if (!entries.has(key)) attach(key, context);
+    for (const [key, context] of needed)
+      if (!entries.has(key)) attach(key, context, context === derived);
   }
   function clear() {
     discovery?.abort();
+    deniedAt.clear();
     for (const [key, { client }] of entries) {
       entries.delete(key);
       client.dispose();
@@ -141,7 +161,7 @@ export function liveSession(
     floor = ms;
     if (!floor) interval = undefined;
     else if (interval) interval = Math.max(interval, floor);
-    for (const { client } of entries.values()) configure(client);
+    for (const { client, derived } of entries.values()) if (!derived) configure(client);
     update();
   }
   function panels(contexts: MonitorContext[]): GroupState[] {
@@ -155,20 +175,39 @@ export function liveSession(
         paused: false,
         prior: false,
       };
+      const snapshot = state.snapshot;
+      if (
+        snapshot?.capabilities.some(
+          (c) =>
+            c.dimension === "access" &&
+            c.status === "available" &&
+            (deniedAt.get(c.instrument) ?? -1) >= snapshot.generation,
+        )
+      )
+        return {
+          status: "failed" as const,
+          error: "entitlement",
+          paused: state.paused,
+          prior: false,
+          context,
+          retry,
+        };
       return { ...state, context, retry };
     });
   }
   function schedule(ms?: number) {
     interval = floor && ms ? Math.max(floor, ms) : undefined;
     paused = false;
-    for (const { client } of entries.values()) configure(client);
+    for (const { client, derived } of entries.values()) if (!derived) configure(client);
     update();
   }
   function toggle() {
     paused = !paused;
-    for (const { client } of entries.values())
+    for (const { client, derived } of entries.values()) {
+      if (derived) continue;
       if (paused) client.pause();
       else void client.resume();
+    }
     update();
   }
   return {

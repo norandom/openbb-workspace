@@ -370,12 +370,14 @@ export function useHistory(
   const entries = useEntries(projection, current, request, revision, explore);
   if (!current)
     return {
+      points,
       history: <p>No checked history available.</p>,
       source: null,
       inspected: undefined,
     };
   const props = { points, current, select };
   return {
+    points,
     rowExplore: entries.row,
     history: (
       <Chart entry={entries.history} calendars={calendars} key={revision} {...props} />

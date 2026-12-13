@@ -39,3 +39,48 @@
 .monitor-dates td:last-child {
   color: var(--text);
 }
+
+.monitor-history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--heading);
+}
+.monitor-range-trigger {
+  flex: none;
+  padding: 3px 8px;
+  color: var(--cyan);
+}
+.monitor-surface dialog form[aria-label="Chart range"] :is(button, input, label) {
+  width: auto;
+  margin-block: 2px;
+}
+.monitor-range-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.monitor-window-label {
+  color: var(--muted);
+  font-weight: normal;
+}
+[data-area="history"] > .monitor-body:has(.monitor-range-note) {
+  display: flex;
+  flex-direction: column;
+}
+.monitor-range-note + .monitor-history {
+  flex: 1;
+  min-height: min-content;
+  height: auto;
+}
+
+.monitor-surface
+  dialog
+  form[aria-label="Chart range"]
+  input[type="date"]::-webkit-calendar-picker-indicator {
+  position: static;
+  inset: auto;
+  transform: none;
+  width: 1em;
+  background-size: contain;
+}

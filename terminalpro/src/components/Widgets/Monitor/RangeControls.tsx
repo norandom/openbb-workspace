@@ -39,7 +39,7 @@ function Coverage({
       </div>
       <div>
         {coverage
-          ? `Eligible observations ${coverage.first} to ${coverage.last} · ${coverage.gaps} ${coverage.gaps === 1 ? "gap" : "gaps"} · ${coverage.excluded} excluded`
+          ? `Eligible observations ${coverage.first} to ${coverage.last} · ${coverage.gaps === null ? "Gap count unavailable" : `${coverage.gaps} ${coverage.gaps === 1 ? "gap" : "gaps"}`} · ${coverage.excluded} excluded`
           : "Eligible coverage unavailable"}
       </div>
       {limit && <div>{limit}</div>}

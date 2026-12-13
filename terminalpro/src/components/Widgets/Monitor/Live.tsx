@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useReducer, useState } from "react";
 import { contextFromSaved, type MonitorRequest } from "~/lib/monitor/contract";
 import { type GroupState, groups, liveSession } from "~/lib/monitor/session";
 import { useAuthStore } from "~/lib/state/auth";
+import { ChartRange, useChartCoverage, useChartWindow } from "./ChartRange";
 import { commoditiesView } from "./Commodities";
 import { type Display, project, type Scale } from "./display";
 import { equitiesView } from "./Equities";
@@ -41,8 +42,27 @@ function useSession({ copy, slot }: Navigation) {
     void session.discover();
     return session.clear;
   }, [session]);
-  useLayoutEffect(() => session.reconcile(contexts), [session, contexts]);
-  return { session, context, panels: session.panels(contexts) };
+  const panels = session.panels(contexts);
+  const range = useChartWindow(context, session);
+  const primary = panels.find(
+    (p) => p.context.selected && p.context.selected === context.selected,
+  );
+  // A refresh changes the acquisition generation for this instrument across every range.
+  // Wait for that publication before evaluating the chart against the new evidence.
+  const waiting =
+    primary?.status === "loading" || primary?.status === "updating" || primary?.prior;
+  const revoked = primary?.snapshot?.failures.some(
+    (f) =>
+      ["authentication", "entitlement"].includes(f.code) &&
+      f.instruments.some((id) => range.chart?.members.includes(id)),
+  );
+  const derived = !waiting && !revoked ? range.chart : undefined;
+  useLayoutEffect(
+    () => session.reconcile(contexts, derived),
+    [session, contexts, derived],
+  );
+  const chartPanel = derived ? session.panels([derived])[0] : undefined;
+  return { session, context, panels, range, primary, chartPanel };
 }
 const empty = { levels: [], results: [], blocked: [] };
 type Publication = Pick<ViewInput, "projection" | "snapshot" | "request">;
@@ -58,6 +78,7 @@ function checked(p: GroupState, scale: Scale) {
   return result;
 }
 function useSelection(
+  focus: Publication | undefined,
   publications: Publication[],
   request: MonitorRequest,
   identity: string,
@@ -67,9 +88,6 @@ function useSelection(
     identity: string;
     context?: boolean;
   }>();
-  const focus = publications.find(
-    (p) => p.request.selected && p.request.selected === request.selected,
-  );
   const history = useHistory(
     focus?.projection ?? empty,
     focus?.request ?? request,
@@ -114,7 +132,7 @@ function useSelection(
       ) : (
         history.source
       ),
-    inspected: owner ? pick : (move ?? last),
+    inspected: owner ? pick : last?.finding ? last : (move ?? last),
     owner: owner || focus,
     focus,
     inspect,
@@ -134,7 +152,7 @@ function pending(panel: GroupState, id: string) {
     date: "—",
   };
 }
-function compose(navigation: Navigation, inputs: ViewInput[], panels: GroupState[]) {
+function roleView(navigation: Navigation, inputs: ViewInput[]) {
   const { view, role } = navigation.slot.active;
   const focus = inputs.find((i) => i.request.selected === view.selected);
   const active = focus ?? inputs[0];
@@ -145,6 +163,15 @@ function compose(navigation: Navigation, inputs: ViewInput[], panels: GroupState
       : role === "equities"
         ? equitiesView({ ...active, benchmarks: view.members }, undefined, inputs)
         : commoditiesView(active, inputs));
+  if (market && !focus) {
+    market.heading = null;
+    market.detail = null;
+  }
+  return market;
+}
+function compose(navigation: Navigation, inputs: ViewInput[], panels: GroupState[]) {
+  const { view } = navigation.slot.active;
+  const market = roleView(navigation, inputs);
   const all = market?.rows ?? [];
   const rows = view.active.map((id) => {
     const panel = panels.find((p) => p.context.members.includes(id))!;
@@ -166,34 +193,69 @@ function compose(navigation: Navigation, inputs: ViewInput[], panels: GroupState
         ),
       ),
   ).length;
-  if (market && !focus) {
-    market.heading = null;
-    market.detail = null;
-  }
   return { eligible, rows, market: market && { ...market, rows } };
 }
 
 export function useLive(navigation: Navigation) {
-  const { session, context, panels } = useSession(navigation);
+  const { session, context, panels, range, primary, chartPanel } =
+    useSession(navigation);
   const { change, select, slot } = navigation;
   const scale = slot.active.view.scale;
   const publications = panels.flatMap((panel) => checked(panel, scale) ?? []);
+  const chart = chartPanel && checked(chartPanel, scale);
+  const contextForHistory = range.chart ?? context;
+  const historyPublication = range.chart
+    ? chart
+    : publications.find(
+        (p) => p.request.selected && p.request.selected === context.selected,
+      );
   const selection = useSelection(
-    publications,
-    { ...context, generation: 0 },
-    JSON.stringify([context, scale]),
+    historyPublication,
+    chart ? [...publications, chart] : publications,
+    { ...contextForHistory, generation: 0 },
+    JSON.stringify([contextForHistory, scale]),
   );
   const { focus, history, owner, inspected, inspect } = selection;
   const openIssuer = useOpenIssuer(focus?.request, focus?.snapshot);
-  const inputs = publications.map((p) => ({
+  const input = (p: Publication) => ({
     ...p,
     change,
     select,
     openIssuer,
     inspect,
     inspected,
-  }));
-  const { market, rows, eligible } = compose(navigation, inputs, panels);
+  });
+  const shared = compose(navigation, publications.map(input), panels);
+  const chartMarket = chart && roleView(navigation, [input(chart)]);
+  const base = shared.market ?? chartMarket;
+  const market =
+    range.chart && base
+      ? {
+          ...base,
+          heading: chartMarket?.heading,
+          detail: chartMarket?.detail,
+          context: shared.market?.context ?? (
+            <p>No checked watchlist context available.</p>
+          ),
+        }
+      : shared.market;
+  const { rows, eligible } = shared;
+  const state = chartPanel ?? primary;
+  const details = useChartCoverage(history.points, state, focus?.projection);
+  if (range.chart && !chartPanel && primary?.prior && primary.status === "failed") {
+    details.summary = "Chart unavailable after refresh";
+    details.limit = `${details.summary} · ${details.limit ?? "Retry the watchlist"}`;
+  }
+  const rangeControls = context.selected && (
+    <ChartRange
+      axis="date"
+      shared={context.window}
+      window={range.window}
+      {...details}
+      onChange={range.change}
+      onApplyAll={(window) => change({ window })}
+    />
+  );
   const controls = useLiveControls({ navigation, session, panels, eligible });
   const inspector = useInspector(
     inspected,
@@ -209,9 +271,23 @@ export function useLive(navigation: Navigation) {
         select(id);
       },
     },
-    market,
+    market: market && { ...market, rows },
     rows,
-    history: history.history,
+    chartWindow: range.window,
+    evidenceWindow: owner?.request.window ?? range.window,
+    rangeControls,
+    history: (
+      <>
+        {range.chart && (
+          <p className="monitor-range-note">
+            Chart {range.window.start} – {range.window.end}
+            {details.summary || !chart ? " · " : ""}
+            {details.summary ?? (chart ? "" : "Checking…")}
+          </p>
+        )}
+        {history.history}
+      </>
+    ),
     rowExplore: history.rowExplore,
     source: selection.source,
     ...controls,

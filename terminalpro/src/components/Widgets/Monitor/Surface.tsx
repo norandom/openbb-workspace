@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useId } from "react";
+import type { ChartWindow } from "~/lib/monitor/explorationInputs";
 import type { MonitorSlot } from "~/lib/monitor/slot";
 import { type Controls, Popover, Strip } from "./Controls";
 import { useCommands } from "./focus";
@@ -35,6 +36,9 @@ type Props = Controls & {
   source?: ReactNode;
   controls?: ReactNode;
   history?: ReactNode;
+  rangeControls?: ReactNode;
+  chartWindow?: ChartWindow;
+  evidenceWindow?: ChartWindow;
   rowExplore?: ReactNode;
   context?: ReactNode;
   verify?: ReactNode;
@@ -54,6 +58,19 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
   const { onEvidence } = props;
   const label = instrumentLabel(selected);
   const evidence = useId();
+  const shared = slot.state.window;
+  const window = props.chartWindow;
+  const local = window && (window.start !== shared.start || window.end !== shared.end);
+  const effective = props.evidenceWindow ?? window;
+  const evidenceDates = local && effective && (
+    <small className="monitor-window-label">
+      {" · "}
+      {effective.start === shared.start && effective.end === shared.end
+        ? "Shared"
+        : "Chart"}{" "}
+      {effective.start} – {effective.end}
+    </small>
+  );
   const rows =
     props.rows ??
     (props.pendingIds ?? members).map((id) => ({
@@ -110,16 +127,19 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         />
       </Panel>
       <Panel area="history">
-        <h2>
-          02{" "}
-          {typeof props.market?.heading === "string"
-            ? props.market.heading
-            : `History · ${label}`}
-        </h2>
+        <div className="monitor-history-heading">
+          <h2>
+            02{" "}
+            {typeof props.market?.heading === "string"
+              ? props.market.heading
+              : `History · ${label}`}
+          </h2>
+          {props.rangeControls}
+        </div>
         <div className="monitor-body">{props.history}</div>
       </Panel>
       <Panel area="source">
-        <h2>03 Source observations</h2>
+        <h2>03 Source observations{evidenceDates}</h2>
         <div className="monitor-body">
           {props.source ?? <SourceTable sources={props.sources ?? []} />}
         </div>
@@ -129,11 +149,19 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
         <div className="monitor-body">
           {typeof props.market?.heading === "string" ? null : props.market?.heading}
           {props.market?.detail && <div>{props.market.detail}</div>}
+          {local && (
+            <div className="monitor-range-note">
+              Shared {shared.start} – {shared.end}
+            </div>
+          )}
           {props.market?.context ?? props.context}
         </div>
       </Panel>
       <Panel area="verify" id={evidence}>
-        <h2>05 Verify · {props.verifyLabel ?? label}</h2>
+        <h2>
+          05 Verify · {props.verifyLabel ?? label}
+          {evidenceDates}
+        </h2>
         <div className="monitor-body">{props.verify}</div>
         <div className="monitor-actions">
           {(Object.keys(actions) as (keyof typeof actions)[]).map((key, i) => (

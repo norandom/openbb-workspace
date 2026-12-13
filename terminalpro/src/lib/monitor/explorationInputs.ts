@@ -10,7 +10,7 @@ export type RangeInputs = Readonly<{
   coverage: Readonly<{
     first: string;
     last: string;
-    gaps: number;
+    gaps: number | null;
     excluded: number;
   }> | null;
   limit?: string;

@@ -77,19 +77,23 @@ export function checkedDatum(point: Point, item: ReturnType<typeof datum>) {
 }
 
 export type Calendars = Snapshot["calendars"];
-function historyDates(points: Point[], ids: string[], calendars: Calendars) {
-  const observed = points.map((p) => p.display.mark.observed);
-  const dates = new Set(observed);
-  const sessions = ids.map((id) => {
+export function historyCalendars(points: Point[], ids: string[], calendars: Calendars) {
+  return ids.map((id) => {
     const row = points
       .find((p) => p.display.mark.instrument === id)
       ?.display.sources.at(-1);
-    const calendar = calendars.find(
+    return calendars.find(
       (c) =>
         c.key === row?.calendar && c.zone === row.zone && c.cadence === row.cadence,
     );
-    return new Set(calendar?.sessions);
   });
+}
+function historyDates(points: Point[], ids: string[], calendars: Calendars) {
+  const observed = points.map((p) => p.display.mark.observed);
+  const dates = new Set(observed);
+  const sessions = historyCalendars(points, ids, calendars).map(
+    (c) => new Set(c?.sessions),
+  );
   // Compare only scheduled common sessions. Unknown calendars imply no extra dates.
   for (const date of sessions[0] ?? []) {
     if (

@@ -118,6 +118,7 @@
   background: var(--panel);
   border: 1px solid var(--rule);
 }
+.monitor-history-heading > h2,
 .monitor-surface > [data-area] > h2 {
   color: var(--amber);
   margin: 0;
