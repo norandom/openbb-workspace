@@ -2,7 +2,7 @@ import { seriesKey } from "./alignment";
 import { type InvestigationRecipe, type RecipeChart, recipeChart } from "./recipe";
 import type { SelectionView } from "./selection";
 
-async function fingerprint(value: unknown) {
+export async function fingerprint(value: unknown) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   const result = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(result), (b) =>

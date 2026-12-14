@@ -74,7 +74,7 @@ const clockTime =
   /^(T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.(\d{1,9}))?)?)(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
 
 // Keep availability and observation boundaries exact to nanoseconds. More precise input is unverifiable.
-function instant(value: string | null): bigint | undefined {
+export function instant(value: string | null): bigint | undefined {
   if (!value || !validDay(value.slice(0, 10))) return;
   if (value.length === 10) return BigInt(Date.parse(value)) * 1_000_000n;
   const time = clockTime.exec(value.slice(10));

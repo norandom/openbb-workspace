@@ -1,20 +1,28 @@
 import { expect, it } from "vitest";
-import { project } from "~/components/Widgets/Monitor/display";
-import { historyPoints } from "~/components/Widgets/Monitor/historyOptions";
-import { monitorOpening } from "~/components/Widgets/Monitor/Tables";
-import { monitorCapture } from "~/components/Widgets/Monitor/journeyCapture";
+import { projectExploreTable } from "~/components/General/Table/Chart/exploreProjection";
+import { openingSnapshot } from "~/components/General/Table/Chart/JourneyWorkspace";
 import { nativeEdition } from "~/components/General/Table/nativeEdition";
 import { sourceRow } from "~/components/General/Table/nativeTableRows";
-import { specialistSelection } from "~/lib/exploration/specialist";
-import { nativeIncome } from "./nativeFixtures";
+import { project } from "~/components/Widgets/Monitor/display";
+import { historyPoints } from "~/components/Widgets/Monitor/historyOptions";
+import { monitorCapture } from "~/components/Widgets/Monitor/journeyCapture";
+import { monitorOpening } from "~/components/Widgets/Monitor/Tables";
 import {
   captureTable,
+  captureView,
   nativeInputs,
   tableListing,
-  captureView,
 } from "~/lib/exploration/journey/capture";
+import { createHistory, historyReducer } from "~/lib/exploration/journey/history";
+import {
+  decodeJourney,
+  encodeJourney,
+  journeyRowsDigest,
+} from "~/lib/exploration/journey/recipe";
 import { createSelection } from "~/lib/exploration/selection";
+import { specialistSelection } from "~/lib/exploration/specialist";
 import { end, example, req, revision, start } from "../monitor/example";
+import { nativeIncome } from "./nativeFixtures";
 
 function opening() {
   const snapshot = example();
@@ -65,6 +73,66 @@ it("captures the latest watchlist observation, inspected mark and visible histor
   expect(monitorCapture(data, request, "mark")).toBeUndefined();
 });
 
+it("round-trips an MSFT monitor selection and its chart editor's splits-only series", async () => {
+  const { request, data } = opening();
+  const capture = monitorCapture(data, request, "watchlist-row")!;
+  const selected = captureView(data.selection, capture)!;
+  const {
+    initialColumns: [x, ...y],
+    initialFamily: chart,
+  } = projectExploreTable(selected.rows);
+  const { selection, focus } = capture;
+  const snapshot = openingSnapshot(selection, focus);
+  const root = createHistory({
+    id: "monitor",
+    destination: "qopenbb_market_monitor",
+    selection,
+    stamp: selection.stamp,
+    snapshot,
+  });
+  const tree = historyReducer(root, {
+    type: "open",
+    snapshot,
+    child: {
+      id: "chart",
+      destination: "chart-editor",
+      selection,
+      stamp: selection.stamp,
+      snapshot: { ...snapshot, chart, axes: { x, y } },
+    },
+  });
+  const digest = await journeyRowsDigest(selected.rows);
+  const encoded = encodeJourney(tree, {
+    source: {
+      widget: "qopenbb_market_monitor",
+      role: request.role,
+      instrument: request.selected!,
+      comparison: null,
+      start,
+      end,
+      cutoff: request.window.cutoff,
+    },
+    origin: {
+      dashboard: "c920734a-09ff-426f-991f-11daf4c60724",
+      tab: "Equity",
+      widget: "monitor",
+    },
+    digests: new Map([
+      ["monitor", digest],
+      ["chart", digest],
+    ]),
+  });
+  if (!encoded.ok) throw Error(encoded.reason);
+  const replay = decodeJourney(JSON.parse(JSON.stringify(encoded.value)));
+  if (!replay.ok) throw Error(replay.reason);
+  expect(replay.value.steps.map((s) => s.inputs.basis)).toEqual([
+    "splits_only",
+    "splits_only",
+  ]);
+  expect(replay.value.steps[1].snapshot.axes).toEqual({ x, y });
+  expect(JSON.parse(y[0])[4]).toBe("splits_only");
+});
+
 it("uses the chosen FRED table field and exact selected row references", () => {
   const ref = {
     source: "fred",
@@ -111,7 +179,7 @@ it("uses the chosen FRED table field and exact selected row references", () => {
   expect(captureTable(view, source, undefined)).toBeUndefined();
 });
 
-it("requires a reconciled market identity for native fiscal rows and preserves the actual field and edition", () => {
+it("requires a reconciled market identity for native fiscal rows and preserves the actual field and edition", async () => {
   const evidence = structuredClone(nativeIncome);
   if (evidence.metadata.status !== "known") throw Error();
   const meta = evidence.metadata.value;
@@ -157,6 +225,34 @@ it("requires a reconciled market identity for native fiscal rows and preserves t
     field: "revenue",
     stamp: { revision: evidence.acquiredAt, cutoff: null, availableAsOf: null },
     inputs: { period: "annual", limit: 5 },
+  });
+  const scoped = captureView(view, capture)!;
+  const { selection, focus } = capture;
+  const root = createHistory({
+    id: "income",
+    destination: widget,
+    selection,
+    stamp: selection.stamp,
+    snapshot: openingSnapshot(selection, focus),
+  });
+  const result = encodeJourney(root, {
+    source,
+    origin: {
+      dashboard: "c920734a-09ff-426f-991f-11daf4c60724",
+      tab: "Equity",
+      widget: "income",
+    },
+    digests: new Map([["income", await journeyRowsDigest(scoped.rows)]]),
+  });
+  if (!result.ok) throw Error(result.reason);
+  const reopened = decodeJourney(JSON.parse(JSON.stringify(result.value)));
+  if (!reopened.ok) throw Error(reopened.reason);
+  expect(reopened.value.steps[0]).toMatchObject({
+    field: "revenue",
+    period: selection.period,
+    subject: selection.subject,
+    selectionKeys: [row.ref.rowId],
+    stamp: { dataset: meta.dataset, source: "FMP" },
   });
   const changed = specialistSelection(
     [

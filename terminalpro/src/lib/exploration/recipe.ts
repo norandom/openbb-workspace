@@ -130,7 +130,7 @@ export const source = z
   .refine((s) => !s.start || !s.end || s.start <= s.end);
 export type RecipeSource = z.infer<typeof source>;
 
-const origin = z.strictObject({
+export const origin = z.strictObject({
   dashboard: z.uuid(),
   tab: z.string().regex(/^[A-Za-z0-9 _-]{0,128}$/),
   widget: token,

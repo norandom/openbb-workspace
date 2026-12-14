@@ -1,4 +1,4 @@
-import type { RecipeChart, RecipeSource } from "../recipe";
+import type { InvestigationRecipe, RecipeChart, RecipeSource } from "../recipe";
 import type { ResearchWidget } from "../research";
 import type { ObservationRef, SelectionView } from "../selection";
 
@@ -78,8 +78,17 @@ export type DestinationId =
   | "chart-editor"
   | ResearchWidget;
 
-export type Failure = "incompatible" | "missing" | "denied" | "temporary" | "changed" | "cutoff" | "invalid";
-export type Result<T> = Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; reason: Failure }>;
+export type Failure =
+  | "incompatible"
+  | "missing"
+  | "denied"
+  | "temporary"
+  | "changed"
+  | "cutoff"
+  | "invalid";
+export type Result<T> =
+  | Readonly<{ ok: true; value: T }>
+  | Readonly<{ ok: false; reason: Failure }>;
 
 type ControlValue = string | number | boolean | null;
 export type Definition = Readonly<{
@@ -164,26 +173,33 @@ export type FollowEvent = Readonly<{
   listing: Listing;
 }>;
 
-export type FollowRequest = FollowEvent & Readonly<{
-  memberId: string;
-  inputs: Inputs;
-  accessRevision: string;
-}>;
+export type FollowRequest = FollowEvent &
+  Readonly<{
+    memberId: string;
+    inputs: Inputs;
+    accessRevision: string;
+  }>;
 
-export type SavedStep = Branch & Readonly<{
-  subject: Subject;
-  field: string;
-  period: Window;
-  inputs: Inputs;
-  selectionKeys: readonly string[];
-  stamp: StampMetadata;
-}>;
-export type SavedTree = Readonly<{
-  version: 2;
-  rootId: string;
-  activeId: string;
-  steps: readonly SavedStep[];
-}>;
+export type SavedStep = Branch &
+  Readonly<{
+    selectionOrigin: Selection["origin"];
+    subject: Subject;
+    field: string;
+    period: Window;
+    inputs: Inputs;
+    selectionKeys: readonly string[];
+    stamp: StampMetadata & Readonly<{ digest: string }>;
+  }>;
+export type JourneyLocator = Pick<InvestigationRecipe, "origin" | "source">;
+export type JourneySaveContext = JourneyLocator &
+  Readonly<{ digests: ReadonlyMap<string, string> }>;
+export type SavedTree = JourneyLocator &
+  Readonly<{
+    version: 2;
+    rootId: string;
+    activeId: string;
+    steps: readonly SavedStep[];
+  }>;
 
 export interface Transfer {
   discover(input: Selection, catalog: readonly Definition[]): readonly Choice[];
@@ -200,6 +216,6 @@ export interface Evidence {
 }
 
 export interface JourneyRecipe {
-  encode(tree: Tree): Result<SavedTree>;
+  encode(tree: Tree, context: JourneySaveContext): Result<SavedTree>;
   decode(input: unknown): Result<SavedTree>;
 }
