@@ -8,7 +8,7 @@ import {
   journeyNewsDigest,
   journeyRowsDigest,
 } from "~/lib/exploration/journey/recipe";
-import type { Snapshot } from "~/lib/exploration/journey/types";
+import type { Snapshot, ObservationRef } from "~/lib/exploration/journey/types";
 import { mark } from "../../../../../../verification/market-monitor/tests/journey-contracts/examples";
 
 const period = mark.period;
@@ -708,7 +708,7 @@ it("rebinds saved columns only to one matching financial series across editions"
     "~/components/General/Table/Chart/journeyReplaySettings"
   );
   const current = { ...row, revision: "2026-03-02T00:00:00Z" };
-  const view = (refs: (typeof current)[]) =>
+  const view = (refs: ObservationRef[]) =>
     ({ rows: refs.map((ref) => ({ ref })) }) as never;
   const key = seriesKey(current);
   expect(replaySettings(snapshot, view([current]))).toMatchObject({
