@@ -65,7 +65,8 @@ function ResultRow({ row }: { row: SearchRow }) {
 }
 
 function outcome(id: Choice["destination"]) {
-  if (id === news || id === "dated-evidence") return "Open temporary document view";
+  if (id === news) return "Open temporary document view";
+  if (id === "dated-evidence") return "Open temporary evidence table";
   if (id === "chart-editor" || id === "research-chart") return "Open temporary chart";
   return "Open temporary widget";
 }
