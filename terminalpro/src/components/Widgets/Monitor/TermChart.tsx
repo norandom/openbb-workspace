@@ -1,6 +1,7 @@
 import "./termChart.css";
+import { useChartPalette } from "./chartPalette";
 import type { EChartsOption, LineSeriesOption } from "echarts";
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   ExploreControls,
   ExplorePanelContext,
@@ -19,22 +20,8 @@ type Props = {
   children: ReactNode;
 };
 
-function useTermPalette() {
-  const root = useRef<HTMLElement>(null);
-  const [dark, setDark] = useState(false);
-  useLayoutEffect(() => {
-    const read = () => setDark(Boolean(root.current?.closest(".dark")));
-    const observer = new MutationObserver(read);
-    for (let node = root.current; node; node = node.parentElement)
-      observer.observe(node, { attributes: true, attributeFilter: ["class"] });
-    read();
-    return () => observer.disconnect();
-  }, []);
-  return { root, dark };
-}
-
 export function TermChart({ label, categories, series, select, children }: Props) {
-  const { root, dark } = useTermPalette();
+  const palette = useChartPalette();
   const host = useRef<EChartsHostHandle>(null);
   const rows = useRef<HTMLDivElement>(null);
   function focusTable() {
@@ -48,32 +35,36 @@ export function TermChart({ label, categories, series, select, children }: Props
   const [focused, focus] = useState(false);
   const revision = useRef(0);
   const frame = useMemo(() => {
-    const axisLabel = { hideOverlap: true, color: dark ? "#c0d0e0" : "#364c60" };
-    const rule = dark ? "#334557" : "#c4d1de";
+    const axisLabel = { hideOverlap: true, color: palette.label };
     const options: EChartsOption = {
       animation: false,
-      color: dark ? ["#51d6dc", "#ffb648"] : ["#006d79", "#865000"],
+      color: [palette.evidence, palette.stage],
       grid: { containLabel: true, left: 8, right: 12, top: 10, bottom: 4 },
-      tooltip: { trigger: "item", renderMode: "richText", confine: true },
+      tooltip: {
+        ...palette.tooltip,
+        trigger: "item",
+        renderMode: "richText",
+        confine: true,
+      },
       xAxis: {
         type: "category",
         data: categories,
         axisLabel,
-        axisLine: { lineStyle: { color: rule } },
+        axisLine: { lineStyle: { color: palette.boundary } },
       },
       yAxis: {
         type: "value",
         scale: true,
         splitNumber: 3,
         axisLabel,
-        splitLine: { lineStyle: { color: rule } },
+        splitLine: { lineStyle: { color: palette.divider } },
       },
       series,
     };
     return { options: withExploreNavigator(options), revision: ++revision.current };
-  }, [categories, series, dark]);
+  }, [categories, series, palette]);
   return (
-    <section ref={root} aria-label={label} className="monitor-term-chart">
+    <section aria-label={label} className="monitor-term-chart">
       <ExplorePanelContext.Provider
         value={{
           focused,

@@ -1,4 +1,5 @@
 import "../Monitor/termChart.css";
+import { useChartPalette } from "../Monitor/chartPalette";
 import type { BarSeriesOption, EChartsOption } from "echarts";
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import {
@@ -100,24 +101,33 @@ function options(
   single: boolean,
   checked: boolean,
   active: number,
+  palette: ReturnType<typeof useChartPalette>,
+  unit: string,
 ): EChartsOption {
   const series = [seriesFor(periods, "provider", checked, active)];
   if (!single) series.push(seriesFor(periods, "report", checked, active));
   return withExploreNavigator({
     animation: false,
-    color: ["#ffb648", "#51d6dc"],
+    color: [palette.stage, palette.evidence],
     grid: { containLabel: true, left: 6, right: 12, top: 10, bottom: 3 },
-    tooltip: { trigger: "item", renderMode: "richText", confine: true },
+    tooltip: {
+      ...palette.tooltip,
+      trigger: "item",
+      renderMode: "richText",
+      confine: true,
+      valueFormatter: (value) => `${value} ${unit}`,
+    },
     xAxis: {
       type: "category",
       data: periods.map(({ point }) => point.label ?? `FY${point.year}`),
-      axisLabel: { color: "#8293a5", hideOverlap: true },
+      axisLine: { lineStyle: { color: palette.boundary } },
+      axisLabel: { color: palette.label, hideOverlap: true },
     },
     yAxis: {
       type: "value",
       splitNumber: 3,
-      axisLabel: { color: "#8293a5" },
-      splitLine: { lineStyle: { color: "#637486", opacity: 0.35 } },
+      axisLabel: { color: palette.label },
+      splitLine: { lineStyle: { color: palette.divider } },
     },
     series,
   });
@@ -213,17 +223,18 @@ function AnnualPlot({
   single: boolean;
   unit: string;
 }) {
+  const palette = useChartPalette();
   const host = useRef<EChartsHostHandle>(null);
   const controls = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const [focused, focus] = useState(false);
   const frame = useMemo(
     () => ({
-      options: options(periods, single, checked, active),
+      options: options(periods, single, checked, active, palette, unit),
       keyboardNavigation: checked ? keyboardPlan(periods, single) : undefined,
       revision: ++seq.current,
     }),
-    [periods, single, checked, active],
+    [periods, single, checked, active, palette, unit],
   );
   function select(id: string) {
     const period = periods.find(

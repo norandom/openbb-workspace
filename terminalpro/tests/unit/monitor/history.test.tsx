@@ -1,3 +1,4 @@
+import { readChartPalette } from "~/components/Widgets/Monitor/chartPalette";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import type { EChartsHostProps } from "~/components/General/Table/Chart/echarts/EChartsHost";
@@ -142,7 +143,7 @@ it("binds both indexed series to their own original close and checked substituti
 });
 it("rejects mismatched chart keys, coordinates and rendered labels", () => {
   const point = historyPoints(projection, req, revision)[0];
-  const series = historyOptions([point], point.id, true)?.series as {
+  const series = historyOptions([point], point.id, readChartPalette())?.series as {
     data: Parameters<typeof checkedDatum>[1][];
   }[];
   const datum = series[0].data[0];

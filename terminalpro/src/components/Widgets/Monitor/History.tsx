@@ -1,3 +1,4 @@
+import { useChartPalette } from "./chartPalette";
 import { useEntries } from "./historyEntries";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
@@ -97,29 +98,20 @@ function Chart({
   entry,
 }: Props & { calendars: Calendars; entry?: ReactNode }) {
   const [failed, setFailed] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const [dark, setDark] = useState(false);
-  useLayoutEffect(() => {
-    const read = () => setDark(!!root.current?.closest(".dark"));
-    const observer = new MutationObserver(read);
-    for (let el: HTMLElement | null = root.current; el; el = el.parentElement)
-      observer.observe(el, { attributes: true, attributeFilter: ["class"] });
-    read();
-    return () => observer.disconnect();
-  }, []);
+  const palette = useChartPalette();
   const revision = useRef(0);
   const { options, renderRevision } = useMemo(
     () => ({
-      options: historyOptions(points, current.id, dark, calendars),
+      options: historyOptions(points, current.id, palette, calendars),
       renderRevision: ++revision.current,
     }),
-    [points, current.id, dark, calendars],
+    [points, current.id, palette, calendars],
   );
   const { display } = current;
   const row = display.sources.at(-1)!;
   const labels = [...new Set(points.map((p) => p.display.mark.instrument))];
   return (
-    <div ref={root} className="monitor-history">
+    <div className="monitor-history">
       <div aria-live="polite">
         <strong>
           {instrumentLabel(display.mark.instrument)} {display.label} {display.unit}

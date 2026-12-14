@@ -5,17 +5,17 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  color-scheme: dark;
-  --bg: #090e14;
-  --panel: #0e151d;
-  --rule: #2a3846;
-  --dim: #a4b5c6;
-  --warm: #ffb648;
-  --cool: #51d6dc;
+  --bg: var(--workspace-canvas);
+  --panel: var(--workspace-panel);
+  --rule: var(--workspace-divider);
+  --dim: var(--workspace-secondary-text);
+  --warm: var(--workspace-stage);
+  --cool: var(--workspace-evidence);
   --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   background: var(--bg);
-  color: #e4edf5;
+  color: var(--workspace-text);
   font: 14px/1.35 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
   font-feature-settings: normal;
   font-synthesis: initial;
   font-variation-settings: normal;
@@ -90,7 +90,7 @@
 
   .headline .status {
     color: var(--warm);
-    background: #332511;
+    background: color-mix(in srgb, var(--warm) 10%, var(--panel));
     padding: 3px 8px;
     font-weight: bold;
   }
@@ -110,7 +110,7 @@
   }
 
   h2 {
-    background: #1b2836;
+    background: var(--workspace-header);
     padding: 5px 10px;
     font-size: 14px;
     font-weight: bold;
@@ -146,15 +146,15 @@
   }
 
   .plot-grid { stroke: var(--rule); }
-  .plot-axis { stroke: #8596a7; }
+  .plot-axis { stroke: var(--workspace-control-boundary); }
   .fmp { fill: var(--warm); }
   .report { fill: var(--cool); }
   .explain { padding: 14px 16px; }
-  .equation { font: 23px/1.4 var(--mono); }
+  .equation { font: 23px/1.4 var(--mono); font-variant-numeric: tabular-nums; }
 
   p {
     line-height: 1.45;
-    color: #c9d6e2;
+    color: var(--workspace-text);
     margin: 10px 0;
   }
 
@@ -180,7 +180,7 @@
     text-underline-offset: 3px;
   }
 
-  a:hover { color: white; }
+  a:hover { color: var(--workspace-text); }
   .scroll { overflow-x: auto; }
 
   table {
@@ -189,11 +189,12 @@
     border-collapse: separate;
     border-spacing: 0;
     font: 14px var(--mono);
+    font-variant-numeric: tabular-nums;
   }
 
   th, td {
     padding: 4px 12px;
-    border-bottom: 1px solid #202c38;
+    border-bottom: 1px solid var(--workspace-divider);
     font-weight: normal;
   }
 
@@ -203,7 +204,7 @@
   }
 
   thead th {
-    background: #131e29;
+    background: var(--workspace-header);
     color: var(--dim);
     font-size: 12px;
   }
@@ -218,7 +219,7 @@
   .matrix th[colspan] {
     text-align: center;
     font-weight: bold;
-    color: #e4edf5;
+    color: var(--workspace-text);
   }
 
   .matrix th[colspan], .matrix tr > :nth-child(3n+2) { border-left: 1px solid var(--rule); }
@@ -231,9 +232,9 @@
     background: var(--panel);
   }
 
-  .matrix tbody tr:nth-child(even) { background: #101923; }
-  .matrix tbody tr:hover { background: #1d3142; }
-  .matrix tbody tr:has(:checked) { background: #392b17; }
+  .matrix tbody tr:nth-child(even) { background: var(--workspace-canvas); }
+  .matrix tbody tr:hover { background: var(--workspace-header); }
+  .matrix tbody tr:has(:checked) { background: color-mix(in srgb, var(--warm) 10%, var(--panel)); }
 
   .matrix tbody tr:has(:checked) th {
     box-shadow: inset 3px 0 var(--warm);
@@ -265,7 +266,7 @@
     outline-offset: -2px;
   }
 
-  .same { color: #889bac; }
+  .same { color: var(--workspace-secondary-text); }
   .gap { font-weight: bold; }
   .foot { padding: 6px 10px; }
 
@@ -340,4 +341,4 @@
   }
 }
 .sap-review .record li { padding: 3px 0; list-style: disc inside; }
-.sap-review .headline select, .sap-review .pair select { color: var(--cool); background: var(--panel); font: inherit; cursor: pointer; }
+.sap-review .headline select, .sap-review .pair select { color: var(--cool); background: var(--panel); font: inherit; cursor: pointer; border: 1px solid var(--workspace-control-boundary); }

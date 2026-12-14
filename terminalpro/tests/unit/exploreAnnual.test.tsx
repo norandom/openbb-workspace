@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { type ComponentProps, forwardRef } from "react";
 import { expect, it, vi } from "vitest";
 import type { EChartsHostProps } from "~/components/General/Table/Chart/echarts/EChartsHost";
@@ -100,4 +101,30 @@ it("retains live raw decimal amounts and withholds an unsupported actual", async
   expect(
     screen.getByText(/checked annual observations unavailable/i),
   ).toBeInTheDocument();
+});
+
+it("recolors the mounted fiscal chart while retaining its signed source selection", async () => {
+  const style = document.head.appendChild(document.createElement("style"));
+  style.textContent = readFileSync("src/styles/workspace-surfaces.css", "utf8");
+  const root = document.documentElement;
+  const previous = root.classList.contains("dark");
+  try {
+    root.classList.remove("dark");
+    const evidence = historicalAnnual(archive, line, "/archive")!;
+    render(<Chart evidence={evidence} points={line.points} unit="USD million" />);
+    const selected = screen.getByRole("button", { name: "FY2024" });
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+    const series = host.options.series;
+    const source = screen.getByLabelText("Signed residual").textContent;
+    expect(host.options.color).toEqual(["#865000", "#006d79"]);
+    root.classList.add("dark");
+    await waitFor(() => expect(host.options.color).toEqual(["#ffb648", "#51d6dc"]));
+    expect(host.options.xAxis).toMatchObject({ axisLabel: { color: "#a8b8c9" } });
+    expect(host.options.series).toEqual(series);
+    expect(screen.getByLabelText("Signed residual").textContent).toBe(source);
+    expect(selected).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    style.remove();
+    root.classList.toggle("dark", previous);
+  }
 });

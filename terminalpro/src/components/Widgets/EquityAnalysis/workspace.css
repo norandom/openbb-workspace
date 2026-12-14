@@ -19,7 +19,7 @@
   font: bold 16px var(--mono);
   color: var(--warm);
   background: var(--panel);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--workspace-control-boundary);
   padding: 2px 6px;
   cursor: pointer;
 }
@@ -47,7 +47,7 @@
   padding: 4px 8px;
   background: var(--q-bg);
   color: var(--q-text);
-  border: 1px solid var(--q-rule);
+  border: 1px solid var(--workspace-control-boundary);
   min-width: 0;
 }
 .annual-search :is(select,button) { cursor:pointer; }

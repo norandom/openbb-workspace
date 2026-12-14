@@ -1,14 +1,14 @@
 .monitor-grid {
-  --bg: var(--q-bg, #f0f4f8);
-  --panel: var(--q-panel, #f8fafc);
-  --heading: var(--q-heading, #e6edf4);
-  --rule: var(--q-rule, #c4d1de);
-  --text: var(--q-text, #25364a);
-  --amber: var(--q-amber, #865000);
-  --cyan: var(--q-cyan, #006d79);
-  --muted: #495e72;
-  --rise: #00582f;
-  --fall: #a11529;
+  --bg: var(--workspace-canvas);
+  --panel: var(--workspace-panel);
+  --heading: var(--workspace-header);
+  --rule: var(--workspace-divider);
+  --text: var(--workspace-text);
+  --amber: var(--workspace-stage);
+  --cyan: var(--workspace-evidence);
+  --muted: var(--workspace-secondary-text);
+  --rise: var(--workspace-rise);
+  --fall: var(--workspace-fall);
   display: grid;
   grid-template-rows: 36px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
@@ -18,18 +18,6 @@
   color: var(--text);
   font: 14px / 1.35 var(--q-mono, "DejaVu Sans Mono", monospace);
   font-variant-numeric: tabular-nums;
-}
-.dark .monitor-grid {
-  --bg: var(--q-bg, #090e14);
-  --panel: var(--q-panel, #0e151d);
-  --heading: var(--q-heading, #1b2836);
-  --rule: var(--q-rule, #2a3846);
-  --text: var(--q-text, #e4edf5);
-  --amber: var(--q-amber, #ffb648);
-  --cyan: var(--q-cyan, #51d6dc);
-  --muted: #a8b8c9;
-  --rise: #53f3a5;
-  --fall: #ff8190;
 }
 .monitor-grid :focus-visible {
   outline: 2px solid var(--cyan);
@@ -68,9 +56,10 @@
   color: var(--muted);
   font: bold 15px var(--q-mono, monospace);
 }
-.monitor-navigation .widgetContent > div[class~="group/widget"] > button.font-medium {
-  background: var(--amber);
-  color: var(--bg);
+.monitor-navigation .widgetContent > div[class~="group/widget"] > button[aria-current="page"] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 -3px var(--text);
 }
 .monitor-navigation .widgetContent > div[class~="group/widget"] > button:focus-visible {
   outline-color: currentColor;

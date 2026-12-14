@@ -38,3 +38,7 @@
   text-align: center;
   color: inherit;
 }
+.macro-changes .macro-tenors tr > td,
+.macro-changes .macro-tenors thead th {
+  text-align: right;
+}

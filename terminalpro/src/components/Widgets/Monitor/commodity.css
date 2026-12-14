@@ -14,7 +14,7 @@
 }
 .commodity-actions button {
   padding: 3px 6px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--workspace-control-boundary);
   min-width: 0;
   white-space: normal;
 }

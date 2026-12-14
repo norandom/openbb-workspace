@@ -9,6 +9,7 @@
 .equity-tools select,
 .equity-tools button {
   background: var(--heading);
+  border: 1px solid var(--workspace-control-boundary);
   color: var(--cyan);
   padding: 2px 6px;
   max-width: 19ch;

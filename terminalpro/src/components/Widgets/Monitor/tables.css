@@ -135,6 +135,7 @@
 }
 .monitor-controls dialog select {
   max-width: 100%;
+  border: 1px solid var(--workspace-control-boundary);
   color: var(--text);
   background: var(--heading);
 }

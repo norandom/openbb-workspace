@@ -1,3 +1,4 @@
+import type { readChartPalette } from "./chartPalette";
 import type { EChartsOption, LineSeriesOption } from "echarts";
 import type { MonitorRequest, Snapshot } from "~/lib/monitor/contract";
 import { type Display, matchesDisplay, type project } from "./display";
@@ -116,13 +117,11 @@ function historyDates(points: Point[], ids: string[], calendars: Calendars) {
 export function historyOptions(
   points: Point[],
   selected: string,
-  dark: boolean,
+  palette: ReturnType<typeof readChartPalette>,
   calendars: Calendars = [],
 ): EChartsOption | undefined {
   const ids = [...new Set(points.map((p) => p.display.mark.instrument))];
   const dates = historyDates(points, ids, calendars);
-  const text = dark ? "#c0d0e0" : "#364c60";
-  const rule = dark ? "#334557" : "#c4d1de";
   const series: LineSeriesOption[] = [];
   for (const id of ids) {
     const byDate = new Map(
@@ -152,17 +151,22 @@ export function historyOptions(
   }
   return {
     animation: false,
-    color: dark ? ["#51d6dc", "#ffb648"] : ["#006d79", "#865000"],
+    color: [palette.evidence, palette.stage],
     grid: { left: 8, right: 8, top: 12, bottom: 3, containLabel: true },
-    tooltip: { trigger: "item", renderMode: "richText", confine: true },
+    tooltip: {
+      ...palette.tooltip,
+      trigger: "item",
+      renderMode: "richText",
+      confine: true,
+    },
     xAxis: {
       type: "category",
       data: dates,
       boundaryGap: dates.length === 1,
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: rule } },
+      axisLine: { lineStyle: { color: palette.boundary } },
       axisLabel: {
-        color: text,
+        color: palette.label,
         hideOverlap: true,
         alignMinLabel: "left",
         alignMaxLabel: "right",
@@ -174,8 +178,8 @@ export function historyOptions(
       position: "right",
       scale: true,
       splitNumber: 3,
-      axisLabel: { color: text, hideOverlap: true },
-      splitLine: { lineStyle: { color: rule } },
+      axisLabel: { color: palette.label, hideOverlap: true },
+      splitLine: { lineStyle: { color: palette.divider } },
     },
     series,
   };
