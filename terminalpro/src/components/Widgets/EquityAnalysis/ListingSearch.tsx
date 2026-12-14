@@ -61,7 +61,12 @@ export function ListingSearch({ base, current, choose, searchOnly }: Props) {
   }
   return (
     <div className="annual-search" role="search" aria-label="Annual listing">
-      <button type="button" aria-pressed={!current} onClick={() => select()}>
+      <button
+        type="button"
+        className={searchOnly ? undefined : "workspace-dashboard-tab"}
+        aria-pressed={searchOnly ? undefined : !current}
+        onClick={() => select()}
+      >
         {searchOnly ? "Clear listing" : "Reviewed examples"}
       </button>
       <strong>Live FMP</strong>

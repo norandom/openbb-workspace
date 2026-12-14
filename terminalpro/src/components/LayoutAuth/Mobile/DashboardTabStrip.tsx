@@ -23,7 +23,7 @@ const TabButton = memo(
         ref={isActive ? activeRef : undefined}
         onClick={handleClick}
         aria-current={isActive ? "page" : undefined}
-        className="workspace-dashboard-tab shrink-0 rounded px-3 py-1 text-[13px] whitespace-nowrap"
+        className="workspace-dashboard-tab whitespace-nowrap"
       >
         {name}
       </button>
@@ -59,7 +59,7 @@ export default function DashboardTabStrip() {
   if (!id || tabs.length <= 1) return null;
 
   return (
-    <div className="sticky top-0 z-40 flex gap-2 overflow-x-auto px-4 py-2 bg-surface-header border-b border-surface-divider hide-scrollbars">
+    <div className="workspace-tab-strip sticky top-0 z-40 flex overflow-x-auto border-b border-surface-divider hide-scrollbars">
       {tabs.map((tab) => (
         <TabButton
           key={tab.index}

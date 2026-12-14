@@ -26,7 +26,8 @@
   background: var(--q-panel);
 }
 .annual-search :is(input, select, button) {
-  font: 13px/18px var(--q-mono);
+  font: 400 13px/18px var(--font-family), system-ui, sans-serif;
+  min-height: 32px;
   padding: 4px 8px;
   background: var(--q-bg);
   color: var(--q-text);
@@ -34,8 +35,9 @@
   min-width: 0;
 }
 .annual-search :is(select,button) { cursor:pointer; }
-.annual-search :is(button:hover,button[aria-pressed=true],strong) { color:var(--q-amber); }
-.annual-search :focus-visible { outline: 2px solid var(--q-cyan); }
+.annual-search > strong { color: var(--q-amber); }
+.annual-search button:where(:not(.workspace-dashboard-tab)):hover { background: var(--workspace-header); }
+.annual-search :focus-visible { outline: 2px solid var(--workspace-text); outline-offset: -2px; }
 .annual-results {
   position: absolute;
   top: 100%;

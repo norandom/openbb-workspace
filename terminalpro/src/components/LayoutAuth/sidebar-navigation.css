@@ -3,10 +3,19 @@
   background: var(--workspace-panel);
 }
 
-#sidebar .obb-navigation-item {
-  height: 32px;
+#sidebar .obb-navigation-item,
+#sidebar .workspace-sidebar-disclosure,
+.workspace-dashboard-tab {
   color: var(--workspace-text);
-  font-size: 13px;
+  font: 400 13px/18px var(--font-family), system-ui, sans-serif;
+  border-radius: 4px;
+}
+
+#sidebar .obb-navigation-item,
+#sidebar .workspace-sidebar-disclosure,
+.workspace-tab-strip > .workspace-dashboard-tab {
+  height: 32px;
+  padding-inline: 8px;
 }
 
 #sidebar .workspace-sidebar-search {
@@ -15,20 +24,34 @@
 }
 
 #sidebar .workspace-sidebar-disclosure {
-  min-height: 32px;
+  flex: 1;
   font-size: 12px;
+  font-weight: 600;
   color: var(--workspace-secondary-text);
 }
 
 #sidebar .obb-navigation-item:hover,
 #sidebar .workspace-sidebar-disclosure:hover:enabled,
+#sidebar :is(.obb-icon-btn-v2, .workspace-sidebar-action):is(:hover, [data-state="open"]),
 .workspace-dashboard-tab:hover {
   background: var(--workspace-header);
+  color: var(--workspace-text);
 }
 
-#sidebar .obb-navigation-item[aria-current="page"] {
-  background: var(--workspace-header);
-  box-shadow: inset 3px 0 var(--workspace-text);
+#sidebar .obb-navigation-item {
+  --destination-marker: inset 3px 0 var(--workspace-text);
+}
+
+.workspace-dashboard-tab {
+  --destination-marker: inset 0 -3px var(--workspace-text);
+}
+
+#sidebar .obb-navigation-item[aria-current="page"],
+.workspace-dashboard-tab:is([aria-current="page"], [aria-pressed="true"]) {
+  color: var(--workspace-text);
+  font-weight: 600;
+  background: var(--workspace-nav-selected);
+  box-shadow: var(--destination-marker);
 }
 
 #sidebar .obb-navigation-item svg {
@@ -45,21 +68,24 @@
 }
 
 #sidebar :is(button, a, [role="treeitem"]):focus-visible,
-.workspace-dashboard-tab:focus-visible {
+.workspace-dashboard-tab:focus-visible,
+.workspace-tab-strip :is(button, a):focus-visible {
   outline: 2px solid var(--workspace-text);
   outline-offset: -2px;
 }
 
-#sidebar .obb-navigation-item[aria-current="page"]:focus-visible {
+#sidebar .obb-navigation-item[aria-current="page"]:focus-visible,
+.workspace-dashboard-tab:is([aria-current="page"], [aria-pressed="true"]):focus-visible {
   outline-offset: -5px;
 }
 
-.workspace-dashboard-tab {
-  color: var(--workspace-secondary-text);
+.workspace-tab-strip {
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: var(--workspace-panel);
 }
 
-.workspace-dashboard-tab[aria-current="page"] {
-  color: var(--workspace-text);
-  background: var(--workspace-header);
-  box-shadow: inset 0 -3px var(--workspace-text);
+.workspace-tab-strip > .workspace-dashboard-tab {
+  flex-shrink: 0;
 }

@@ -179,7 +179,7 @@ export const TabItem = forwardRef<
           },
         )}
       >
-        <span className="flex items-center gap-0.5 w-full overflow-hidden">
+        <span className="flex items-center gap-2 w-full overflow-hidden">
           {item.isFolder ? (
             context.isExpanded ? (
               <Icon id="folder-open" className="h-4 min-w-[16px] flex-shrink-0" />
@@ -189,12 +189,12 @@ export const TabItem = forwardRef<
           ) : (
             <Icon
               id={itemData.isShared ? "dashboard-shared" : "file-04"}
-              className="min-w-[16px] flex-shrink-0"
+              className="size-4 flex-shrink-0"
             />
           )}
           <span
             className={cn(
-              "@max-[100px]:hidden flex flex-col gap-0.5 pl-1 overflow-hidden",
+              "@max-[100px]:hidden flex flex-col gap-0.5 overflow-hidden",
               { "w-full": !item.isFolder },
             )}
           >

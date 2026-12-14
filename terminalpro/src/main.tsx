@@ -11,6 +11,7 @@ import "react-resizable/css/styles.css";
 import "./index.css";
 import "./styles/workspaceColors.module.css";
 import "./styles/workspace-surfaces.css";
+import "./components/LayoutAuth/sidebar-navigation.css";
 import { registerSW } from "virtual:pwa-register";
 import { PostHogProvider } from "posthog-js/react";
 import { ErrorBoundary } from "react-error-boundary";

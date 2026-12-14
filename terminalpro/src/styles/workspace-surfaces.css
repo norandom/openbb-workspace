@@ -1,5 +1,6 @@
 /* Portaled controls inherit the same document tokens as their originating frame. */
 :root {
+  --workspace-nav-selected: color-mix(in srgb, var(--workspace-text) 10%, var(--workspace-header));
   --surface-page: var(--workspace-canvas);
   --surface-card: var(--workspace-panel);
   --surface-header: var(--workspace-header);

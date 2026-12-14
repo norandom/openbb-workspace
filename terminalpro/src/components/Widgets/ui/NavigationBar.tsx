@@ -237,7 +237,7 @@ export default function NavigationBar() {
         handleClose={handleClose}
         handleSave={handleSave}
       />
-      <div className="group/widget flex overflow-auto h-full relative bg-general-bg-primary shadow-xs rounded gap-3 text-sm p-2.5">
+      <div className="workspace-tab-strip group/widget flex overflow-auto h-full relative shadow-xs rounded">
         {widget?.storage?.tabs.map((tab) => {
           const isCurrentTab = currentTab === tab.id;
           const isHighlighted = hoveredWidgetTabId === tab.id;
@@ -250,7 +250,7 @@ export default function NavigationBar() {
               aria-current={isCurrentTab ? "page" : undefined}
               key={tab.id}
               className={cn(
-                "workspace-dashboard-tab whitespace-nowrap p-1.5 text-sm rounded transition-colors duration-200",
+                "workspace-dashboard-tab whitespace-nowrap",
                 {
                   "outline-2 outline-brand-main": isHighlighted && !isCurrentTab,
                 },
@@ -264,7 +264,7 @@ export default function NavigationBar() {
           className={cn(
             "right-2 items-center flex gap-2.5 text-light-500 z-20 ml-auto",
             {
-              "opacity-0 transition-opacity group-hover/widget:opacity-100":
+              "opacity-0 transition-opacity group-hover/widget:opacity-100 focus-within:opacity-100":
                 showWidgetControlsEllipsis,
             },
           )}

@@ -9,7 +9,6 @@ import {
 } from "~/lib/state/workspaceBridge";
 import { cn } from "~/lib/utils";
 import SidebarItems from "./SidebarItems";
-import "./sidebar-navigation.css";
 import FeatureLock from "../General/FeatureLock";
 import Sidebar from "../General/Sidebar";
 import SnowflakeHide from "../General/SnowflakeHide";
@@ -107,7 +106,7 @@ function AuthSidebar({ isMobile }: { isMobile?: boolean }) {
     return (
       <div
         key="auth-sidebar-header"
-        className="@max-[100px]:flex-col flex items-center justify-center dark:text-light-500 text-light-600"
+        className="@max-[100px]:flex-col flex items-center justify-center text-ds-text-caption"
       >
         <McpStatusIndicator />
         {hamburgerMemo}
@@ -202,7 +201,7 @@ function LinksNav() {
         </div>
 
         <SidebarSection className="mt-4" id="library" title="Library">
-          <div className="flex flex-col gap-0.5 mt-2">
+          <div className="flex flex-col gap-0.5">
             {TABS_LINKS.library.map((link) => (
               <TabLink key={`auth-link-${link.id}`} {...link} />
             ))}

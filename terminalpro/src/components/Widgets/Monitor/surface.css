@@ -19,20 +19,21 @@
   font: 14px / 1.35 var(--q-mono, "DejaVu Sans Mono", monospace);
   font-variant-numeric: tabular-nums;
 }
-.monitor-grid :focus-visible {
+.monitor-content :focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: -2px;
 }
 .monitor-navigation {
   display: flex;
   align-items: center;
-  background: var(--heading);
+  background: var(--panel);
+  border-bottom: 1px solid var(--rule);
 }
 .monitor-navigation > strong {
   flex: 0 0 315px;
   font-size: 16px;
 }
-.monitor-navigation span {
+.monitor-navigation > strong > span {
   font-size: 19px;
   color: var(--amber);
   margin-inline: 12px 20px;
@@ -41,28 +42,6 @@
   min-width: 0;
   flex: 1;
   height: 100%;
-}
-.monitor-navigation .widgetContent > div[class~="group/widget"] {
-  padding: 0;
-  gap: 0;
-  background: var(--heading);
-}
-.monitor-navigation .widgetContent > div[class~="group/widget"] > button {
-  flex: 0 0 170px;
-  text-align: left;
-  border-radius: 0;
-  padding: 0 12px;
-  height: 100%;
-  color: var(--muted);
-  font: bold 15px var(--q-mono, monospace);
-}
-.monitor-navigation .widgetContent > div[class~="group/widget"] > button[aria-current="page"] {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: inset 0 -3px var(--text);
-}
-.monitor-navigation .widgetContent > div[class~="group/widget"] > button:focus-visible {
-  outline-color: currentColor;
 }
 .monitor-content {
   overflow: hidden;
@@ -175,7 +154,7 @@
 .monitor-actions :where(button) {
   min-height: 30px;
 }
-.monitor-grid button:enabled:hover {
+.monitor-content button:enabled:hover {
   text-decoration: underline;
 }
 .monitor-surface > footer {
@@ -188,12 +167,6 @@
 @container monitor (width < 1200px) {
   .monitor-navigation > strong {
     flex-basis: 275px;
-  }
-  .monitor-navigation .widgetContent > div[class~="group/widget"] > button {
-    flex: 1;
-    text-align: center;
-    padding: 0 4px;
-    font-size: 13px;
   }
   .monitor-surface {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

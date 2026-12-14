@@ -78,7 +78,7 @@ export default function BottomTabBar() {
   ]);
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-surface-divider bg-surface-header px-1 pb-[env(safe-area-inset-bottom)]">
+    <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-surface-divider bg-surface-card px-1 pb-[env(safe-area-inset-bottom)]">
       {tabs.map((tab) => (
         <button
           key={tab.label}

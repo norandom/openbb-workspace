@@ -104,7 +104,7 @@ export function Sidebar(props: Props) {
           <Link
             aria-label={wlName || "Workspace"}
             to="/app"
-            className="@max-[100px]:flex-col flex items-center justify-center gap-2"
+            className="workspace-sidebar-action rounded @max-[100px]:flex-col flex items-center justify-center gap-2"
           >
             {leftSidebarLogo ? (
               <img
@@ -232,13 +232,13 @@ function SidebarFooter() {
           Let's talk
         </Button>
       </div>
-      <div className="flex flex-col items-center gap-0.5">
+      <div className="flex w-full flex-col items-center gap-0.5 border-t border-surface-divider pt-2">
         <Tooltip
           message="Click here to check changelog"
           position={expanded ? "top" : "right"}
         >
           <button
-            className="body-xs-medium text-2xs text-ds-text-caption"
+            className="workspace-sidebar-action rounded px-2 body-xs-medium text-2xs text-ds-text-caption"
             onClick={() => updateShowChangelog(true)}
           >
             {VERSION}
