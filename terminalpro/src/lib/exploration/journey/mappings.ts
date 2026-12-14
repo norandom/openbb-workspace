@@ -104,7 +104,7 @@ export function normalizeDefinition(
       type: p.type === "text" || !p.type ? "string" : p.type,
       required: p.optional === false,
       defaultValue: p.value,
-      allowed: p.options?.map((o) => o.value) ?? null,
+      allowed: p.options?.length ? p.options.map((o) => o.value) : null,
     })),
   };
 }

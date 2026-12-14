@@ -1,0 +1,57 @@
+.qopenbb-journey {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(34rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 1rem;
+  overflow: auto;
+  background: var(--color-surface-card, Canvas);
+  color: var(--color-ds-text-heading, CanvasText);
+  border-inline-start: 1px solid currentColor;
+  font-variant-numeric: tabular-nums;
+}
+.qopenbb-journey::backdrop {
+  background: rgb(0 0 0 / 25%);
+}
+.qopenbb-journey header,
+.qopenbb-journey dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.qopenbb-journey h2,
+.qopenbb-journey h3 {
+  font-weight: 650;
+}
+.qopenbb-journey p,
+.qopenbb-journey dl,
+.qopenbb-journey li {
+  margin-block: 0.5rem;
+}
+.qopenbb-journey label {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+}
+.qopenbb-journey button,
+.qopenbb-journey input,
+.qopenbb-journey select {
+  border: 1px solid currentColor;
+  padding: 0.3rem 0.6rem;
+  margin-inline-end: 0.35rem;
+}
+.qopenbb-journey button:disabled {
+  opacity: 0.6;
+}
+.qopenbb-journey :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.qopenbb-journey dd {
+  text-align: end;
+  overflow-wrap: anywhere;
+}

@@ -29,6 +29,7 @@ import { useReopenSource } from "./Chart/ExploreEntry";
 import useChartOptions, {
   useChartToolPanelAction,
 } from "./Chart/hooks/useChartOptions";
+import { JourneyHost } from "./Chart/JourneyHost";
 import { SpecialistEntry } from "./Chart/SpecialistEntry";
 import { FRED_WIDGET } from "./fredExploration";
 import {
@@ -229,19 +230,21 @@ export default function AgGridTable() {
           {reconciliation.reason}
         </p>
       )}
-      {native && (
-        <NativeActions
-          listing={
-            lifecycle.status === "success"
-              ? tableListing(reconciliation?.selection)
-              : undefined
-          }
-          evidence={lifecycle.evidence}
-          pane={pane}
-          widget={String(widget.widgetId)}
-        />
-      )}
-      {fred && <FredActions lifecycle={lifecycle} pane={pane} />}
+      <JourneyHost>
+        {native && (
+          <NativeActions
+            listing={
+              lifecycle.status === "success"
+                ? tableListing(reconciliation?.selection)
+                : undefined
+            }
+            evidence={lifecycle.evidence}
+            pane={pane}
+            widget={String(widget.widgetId)}
+          />
+        )}
+        {fred && <FredActions lifecycle={lifecycle} pane={pane} />}
+      </JourneyHost>
       <div className={paired ? "qopenbb-chart-pair" : "contents"}>
         <div className={paired ? "qopenbb-chart-pair-layout" : "contents"}>
           {chartView && (

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useId } from "react";
+import { JourneyHost } from "~/components/General/Table/Chart/JourneyHost";
 import type { ChartWindow } from "~/lib/monitor/explorationInputs";
 import type { MonitorSlot } from "~/lib/monitor/slot";
 import { type Controls, Popover, Strip } from "./Controls";
@@ -198,11 +199,12 @@ export function Surface(props: Props) {
   const slot = useContext(SlotContext);
   if (!slot || slot.active.widget_id !== props.instanceId) return <RepairMonitor />;
   return (
-    <Areas
-      key={props.instanceId}
-      slot={slot}
-      props={props.market ? { ...props, rows: props.market.rows } : props}
-    />
+    <JourneyHost key={props.instanceId}>
+      <Areas
+        slot={slot}
+        props={props.market ? { ...props, rows: props.market.rows } : props}
+      />
+    </JourneyHost>
   );
 }
 function announcement(rows: Props["rows"], selected: string | null) {

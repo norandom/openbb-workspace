@@ -148,7 +148,7 @@ type Branch = Readonly<{
   id: string;
   parentId: string | null;
   preferredChildId: string | null;
-  destination: DestinationId;
+  destination: DestinationId | RecipeSource["widget"];
   snapshot: Snapshot;
 }>;
 export type Step = Branch & Readonly<{ selection: Selection; stamp: Stamp }>;
