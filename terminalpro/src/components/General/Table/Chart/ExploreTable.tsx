@@ -162,9 +162,10 @@ function ExploreSession({
   selection: SelectionView;
   resetControl: ReactNode;
 }) {
+  const subject = useJourneyWorkspace()?.step.selection.subject;
   const { rowData, columnDefs, initialColumns, initialFamily, openingNotice } = useMemo(
-    () => projectExploreTable(selection.rows),
-    [selection.rows],
+    () => projectExploreTable(selection.rows, subject),
+    [selection.rows, subject],
   );
   const { context, transactions } = useExploreWidget(initialColumns, initialFamily);
   const initialJourney = useJourneyInitial();

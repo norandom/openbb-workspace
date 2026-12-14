@@ -88,11 +88,28 @@
   align-items: center;
   gap: 0.4rem;
 }
-.qopenbb-journey .qopenbb-explore-panes {
-  min-height: min(40rem, 70dvh);
+@media (min-width: 720px) {
+  .qopenbb-journey-workarea:has(.qopenbb-explore) {
+    display: flex;
+    flex-direction: column;
+  }
+  .qopenbb-journey-content:not([hidden]):has(.qopenbb-explore),
+  .qopenbb-journey-content > .qopenbb-explore {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .qopenbb-journey-workarea .qopenbb-explore .qopenbb-explore-panes {
+    min-height: 18rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .qopenbb-journey-workarea .explore-evidence {
+    overflow: auto;
+  }
 }
 
-.qopenbb-journey .qopenbb-explore {
+.qopenbb-journey.qopenbb-journey-workarea .qopenbb-explore {
   --explore-bg: var(--surface-card);
   --explore-panel: var(--surface-card);
   --explore-heading: var(--surface-page);

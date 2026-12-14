@@ -1,3 +1,5 @@
+import { instrumentLabel } from "./exploreProjection";
+import { useJourneyWorkspace } from "./JourneyWorkspace";
 import { useMemo } from "react";
 import { seriesKey } from "~/lib/exploration/alignment";
 import type { MarkBinding, ObservationRef } from "~/lib/exploration/selection";
@@ -29,6 +31,7 @@ export function groupSeriesSources(bindings: readonly MarkBinding[]) {
 }
 
 export function ExploreSources({ bindings }: { bindings: readonly MarkBinding[] }) {
+  const subject = useJourneyWorkspace()?.step.selection.subject;
   const series = useMemo(() => groupSeriesSources(bindings), [bindings]);
   if (!series.length) return null;
   return (
@@ -37,7 +40,7 @@ export function ExploreSources({ bindings }: { bindings: readonly MarkBinding[] 
         <details key={key}>
           <summary>
             <strong>
-              {ref.instrument} · {ref.field}
+              {instrumentLabel(ref.instrument, subject)} · {ref.field}
             </strong>
             <span>
               {[ref.source, ref.institution !== ref.source && ref.institution]
@@ -57,7 +60,8 @@ export function ExploreSources({ bindings }: { bindings: readonly MarkBinding[] 
             <span>{dates}</span>
           </summary>
           <p>
-            Dataset {ref.dataset} · Revision {ref.revision}
+            Instrument {ref.instrument} · Dataset {ref.dataset} · Revision{" "}
+            {ref.revision}
           </p>
         </details>
       ))}

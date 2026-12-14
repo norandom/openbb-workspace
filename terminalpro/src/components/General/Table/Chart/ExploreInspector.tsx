@@ -1,3 +1,5 @@
+import { instrumentLabel } from "./exploreProjection";
+import { useJourneyWorkspace } from "./JourneyWorkspace";
 import type { SourceRow } from "~/lib/exploration/selection";
 import type { ReadyInspection } from "./ExploreLinks";
 
@@ -50,11 +52,12 @@ function ObservationSource({
 }
 
 function SourceRecord({ row: { ref, amount, sourceLink: href } }: { row: SourceRow }) {
+  const subject = useJourneyWorkspace()?.step.selection.subject;
   return (
     <article className="explore-record">
       <header>
         <strong>
-          {ref.instrument} · {ref.field}
+          {instrumentLabel(ref.instrument, subject)} · {ref.field}
         </strong>
         <b>{amount}</b>
       </header>

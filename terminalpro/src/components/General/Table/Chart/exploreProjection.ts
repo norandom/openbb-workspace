@@ -1,5 +1,6 @@
 import type { ColDef } from "ag-grid-community";
 import { alignSeries, seriesKey } from "~/lib/exploration/alignment";
+import type { Subject } from "~/lib/exploration/journey/types";
 import type { SourceRow } from "~/lib/exploration/selection";
 
 const identifiers = [
@@ -38,15 +39,25 @@ function openingChart(rows: readonly SourceRow[], keys: string[]) {
   };
 }
 
-export function projectExploreTable(rows: readonly SourceRow[]) {
+export function instrumentLabel(instrument: string, subject?: Subject) {
+  return subject?.kind === "listing" && subject.listingId === instrument
+    ? subject.symbol
+    : instrument;
+}
+
+export function projectExploreTable(rows: readonly SourceRow[], subject?: Subject) {
   const series = new Map<string, ColDef>();
   const rowData = rows.map((sourceRow) => {
     const { ref } = sourceRow;
     const key = seriesKey(ref);
     if (!series.has(key)) {
+      const label = instrumentLabel(ref.instrument, subject);
       series.set(key, {
         colId: key,
-        headerName: [ref.instrument, ref.source, ref.field, ref.unit].join(" · "),
+        headerName: (label === ref.instrument
+          ? [ref.instrument, ref.source, ref.field, ref.unit]
+          : [label, ref.field, ref.source, ref.unit]
+        ).join(" · "),
         chartDataType: "series",
         type: "numericColumn",
         initialWidth: 155,
@@ -65,6 +76,11 @@ export function projectExploreTable(rows: readonly SourceRow[]) {
       field,
       headerName,
       cellDataType: "text",
+      ...(field === "instrument" &&
+        subject?.kind === "listing" && {
+          valueFormatter: ({ value }) =>
+            typeof value === "string" ? instrumentLabel(value, subject) : "",
+        }),
       ...(field === "period" || field === "instrument"
         ? { chartDataType: "category" }
         : {}),

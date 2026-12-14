@@ -80,7 +80,17 @@ it("round-trips an MSFT monitor selection and its chart editor's splits-only ser
   const {
     initialColumns: [x, ...y],
     initialFamily: chart,
-  } = projectExploreTable(selected.rows);
+    columnDefs,
+    rowData,
+  } = projectExploreTable(selected.rows, capture.selection.subject);
+  const series = columnDefs.find(column => column.colId === y[0]);
+  expect(series?.headerName).toContain("MSFT · ");
+  expect(series?.headerName).not.toContain("fmp:NASDAQ:");
+  expect(rowData[0].instrument).toBe(selected.rows[0].ref.instrument);
+  const other = { kind: "listing", provider: "fmp", symbol: "AAPL", venue: "NASDAQ", listingId: "other" } as const;
+  const unmatched = projectExploreTable(selected.rows, other);
+  expect(unmatched.columnDefs.find(column => column.colId === y[0])?.headerName)
+    .toContain(selected.rows[0].ref.instrument);
   const { selection, focus } = capture;
   const snapshot = openingSnapshot(selection, focus);
   const root = createHistory({
