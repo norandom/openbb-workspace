@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useShallowAppStore } from "~/lib/state/app";
-import { cn } from "~/lib/utils";
 
 const TabButton = memo(
   ({
@@ -23,12 +22,8 @@ const TabButton = memo(
       <button
         ref={isActive ? activeRef : undefined}
         onClick={handleClick}
-        className={cn(
-          "flex-shrink-0 rounded-full px-3 py-1 text-xs whitespace-nowrap transition-colors",
-          isActive
-            ? "bg-btn-primary-bg text-btn-primary-label"
-            : "bg-general-bg-secondary text-ds-text-body",
-        )}
+        aria-current={isActive ? "page" : undefined}
+        className="workspace-dashboard-tab shrink-0 rounded px-3 py-1 text-[13px] whitespace-nowrap"
       >
         {name}
       </button>

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import DashboardTabStrip from "~/components/LayoutAuth/Mobile/DashboardTabStrip";
 
 const mockNavigate = vi.fn();
@@ -22,10 +22,6 @@ vi.mock("~/lib/state/app", () => ({
   ),
 }));
 
-vi.mock("~/lib/utils", () => ({
-  cn: vi.fn((...args: any[]) => args.filter(Boolean).join(" ")),
-  beautifySlug: vi.fn((s: string) => s),
-}));
 
 const makeTabs = (overrides: Partial<{ index: string; isFolder: boolean; data: { name: string } | null }>[]) =>
   Object.fromEntries(
@@ -99,56 +95,9 @@ describe("DashboardTabStrip", () => {
 
     renderWithRoute("tab-0");
 
-    expect(screen.getByText("Dashboard A")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dashboard A", current: "page" })).toBeVisible();
+    expect(screen.getAllByRole("button", { current: "page" })).toHaveLength(1);
     expect(screen.getByText("Dashboard B")).toBeInTheDocument();
-  });
-
-  it("active tab has primary button styling", async () => {
-    const { useShallowAppStore } = await import("~/lib/state/app");
-    const { cn } = await import("~/lib/utils");
-
-    vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
-      selector({
-        items: makeTabs([
-          { index: "tab-0", data: { name: "Active Tab" } },
-          { index: "tab-1", data: { name: "Inactive Tab" } },
-        ]),
-      }),
-    );
-
-    const cnMock = cn as Mock;
-    cnMock.mockClear();
-
-    renderWithRoute("tab-0");
-
-    const activeCall = cnMock.mock.calls.find((args) =>
-      args.includes("bg-btn-primary-bg text-btn-primary-label"),
-    );
-    expect(activeCall).toBeDefined();
-  });
-
-  it("inactive tab has secondary styling", async () => {
-    const { useShallowAppStore } = await import("~/lib/state/app");
-    const { cn } = await import("~/lib/utils");
-
-    vi.mocked(useShallowAppStore).mockImplementation((selector: any) =>
-      selector({
-        items: makeTabs([
-          { index: "tab-0", data: { name: "Active Tab" } },
-          { index: "tab-1", data: { name: "Inactive Tab" } },
-        ]),
-      }),
-    );
-
-    const cnMock = cn as Mock;
-    cnMock.mockClear();
-
-    renderWithRoute("tab-0");
-
-    const inactiveCall = cnMock.mock.calls.find((args) =>
-      args.includes("bg-general-bg-secondary text-ds-text-body"),
-    );
-    expect(inactiveCall).toBeDefined();
   });
 
   it("clicking a tab navigates to that dashboard", async () => {

@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { type Mock, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import BottomTabBar from "~/components/LayoutAuth/Mobile/BottomTabBar";
 
 const mockNavigate = vi.fn();
@@ -43,10 +43,6 @@ vi.mock("~/components/Icon", () => ({
   default: ({ id, ...props }: any) => <span data-testid={`icon-${id}`} {...props} />,
 }));
 
-vi.mock("~/lib/utils", () => ({
-  cn: vi.fn((...args: any[]) => args.filter(Boolean).join(" ")),
-  beautifySlug: vi.fn((s: string) => s),
-}));
 
 describe("BottomTabBar", () => {
   beforeEach(() => {
@@ -105,33 +101,10 @@ describe("BottomTabBar", () => {
     expect(mockSetMobileCopilotDrawer).toHaveBeenCalledWith(true);
   });
 
-  it("Apps tab has active styling when on /app path", async () => {
-    const { cn } = await import("~/lib/utils");
-
+  it("identifies Apps as the current destination", () => {
     render(<BottomTabBar />);
-
-    const cnMock = cn as Mock;
-    const calls = cnMock.mock.calls;
-
-    // Find the call for the Apps button (isActive: true when pathname === "/app")
-    const activeCall = calls.find(
-      (args) => args.includes("text-tab-action-active"),
-    );
-    expect(activeCall).toBeDefined();
-  });
-
-  it("non-Apps tabs do not have active styling when on /app path", async () => {
-    const { cn } = await import("~/lib/utils");
-
-    render(<BottomTabBar />);
-
-    const cnMock = cn as Mock;
-    const captionCalls = cnMock.mock.calls.filter((args) =>
-      args.includes("text-ds-text-caption"),
-    );
-
-    // Menu, Search, Copilot are all inactive — 3 calls with caption class
-    expect(captionCalls.length).toBe(3);
+    expect(screen.getByRole("button", { name: "Apps", current: "page" })).toBeVisible();
+    expect(screen.getAllByRole("button", { current: "page" })).toHaveLength(1);
   });
 
   it("renders icons for all tabs", () => {
@@ -162,8 +135,6 @@ describe("BottomTabBar - inactive Apps tab when not on /app", () => {
 
   it("Apps tab does not have active styling when not on /app path", async () => {
     const reactRouterDom = await import("react-router-dom");
-    const { cn } = await import("~/lib/utils");
-
     // Override useLocation to return a different pathname
     const spy = vi.spyOn(reactRouterDom, "useLocation").mockReturnValue({
       pathname: "/some-other-path",
@@ -173,15 +144,8 @@ describe("BottomTabBar - inactive Apps tab when not on /app", () => {
       key: "default",
     });
 
-    const cnMock = cn as Mock;
-    cnMock.mockClear();
-
     render(<BottomTabBar />);
-
-    const activeCall = cnMock.mock.calls.find((args) =>
-      args.includes("text-brand-main dark:text-brand-lighter"),
-    );
-    expect(activeCall).toBeUndefined();
+    expect(screen.queryByRole("button", { current: "page" })).toBeNull();
 
     spy.mockRestore();
   });

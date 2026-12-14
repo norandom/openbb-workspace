@@ -7,6 +7,7 @@ import useDetectOS from "~/hooks/useDetectOS";
 import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { generateRandomName } from "~/lib/utils";
+import Tooltip from "../Tooltip";
 import Icon from "../Icon";
 
 export default function PlusMenu({ isMobile = false }: { isMobile: boolean }) {
@@ -44,9 +45,14 @@ export default function PlusMenu({ isMobile = false }: { isMobile: boolean }) {
   ];
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
-      <PopoverPrimitive.Trigger className="obb-icon-btn-v2 size-6">
-        <Icon id="plus-icon" className="mx-auto size-4" />
-      </PopoverPrimitive.Trigger>
+      <Tooltip message="Add dashboard or folder" position="right" hide={isMobile}>
+        <PopoverPrimitive.Trigger
+          aria-label="Add dashboard or folder"
+          className="obb-icon-btn-v2 size-6"
+        >
+          <Icon id="plus-icon" className="mx-auto size-4" />
+        </PopoverPrimitive.Trigger>
+      </Tooltip>
       <PopoverPrimitive.Portal>
         <PopoverPrimitive.Content
           side="bottom"

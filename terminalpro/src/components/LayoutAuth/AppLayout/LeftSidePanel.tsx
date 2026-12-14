@@ -71,7 +71,7 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
   );
 
   const onResize = useCallbackRef((size: number, _prevSize: number | undefined) => {
-    setWidth(size);
+    if (size > 0) setWidth(size);
     const updateState = {
       left: size > minSizePercentageMemo,
     } as typeof expanded;
@@ -158,11 +158,21 @@ export const MobileLeftSidePanel = forwardRef((_, _ref) => {
   return useMemo(
     () => (
       <Drawer
+        autoFocus
         direction="left"
         open={mobileNavigationDrawer}
         onOpenChange={(val) => setMobileNavigationDrawer(val)}
       >
-        <DrawerContent className="top-0 mt-2 h-[calc(100%-1rem)] left-2 overflow-hidden rounded-md mr-32">
+        <DrawerContent
+          onCloseAutoFocus={(event) => {
+            const trigger = document.getElementById("workspace-mobile-menu");
+            if (trigger) {
+              event.preventDefault();
+              trigger.focus();
+            }
+          }}
+          className="top-0 mt-2 h-[calc(100%-1rem)] left-2 overflow-hidden rounded-md mr-32"
+        >
           <DrawerTitle className="sr-only">Menu</DrawerTitle>
           <DrawerDescription className="sr-only">
             Open the menu to access your workspaces, settings, and more.

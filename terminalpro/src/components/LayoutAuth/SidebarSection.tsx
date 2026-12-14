@@ -1,10 +1,11 @@
-import { AnimatePresence, motion } from "framer-motion";
-import { type ReactNode, useCallback, useEffect, useMemo } from "react";
-import { useParams } from "react-router";
+import { type ReactNode, useId } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import Icon from "~/components/Icon";
+import Tooltip from "~/components/Tooltip";
+import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowSharedAppStore } from "~/lib/state/sharedApp";
 import { useShallowSidebarStore } from "~/lib/state/sidebar";
-import { cn, triggerCustomEvent } from "~/lib/utils";
+import { cn } from "~/lib/utils";
 
 interface SidebarSectionProps {
   title: string;
@@ -17,10 +18,29 @@ interface SidebarSectionProps {
   "data-section"?: string;
 }
 
-const variants = {
-  exit: { opacity: 0, height: 0 },
-  enter: { opacity: 1, height: "auto" },
-};
+function CurrentDashboard({ shared }: { shared: boolean }) {
+  const { id } = useParams();
+  const location = useLocation();
+  const personal = useShallowAppStore((s) => s.getTabById(id));
+  const sharedItem = useShallowSharedAppStore((s) => s.getDashboardById(id));
+  const dashboard = shared ? sharedItem : personal;
+  const compact = useShallowSidebarStore((s) => !s.effectiveExpanded);
+  if (!dashboard || dashboard.isFolder) return null;
+  const name = dashboard.data?.name || "Untitled";
+  return (
+    <Tooltip message={name} position="right" hide={!compact}>
+      <Link
+        to={location}
+        aria-current="page"
+        aria-label={name}
+        className="obb-navigation-item @max-[100px]:w-8!"
+      >
+        <Icon id={shared ? "dashboard-shared" : "file-04"} className="size-4" />
+        <span className="truncate @max-[100px]:hidden">{name}</span>
+      </Link>
+    </Tooltip>
+  );
+}
 
 export function SidebarSection({
   title,
@@ -32,108 +52,48 @@ export function SidebarSection({
   id,
   ...props
 }: SidebarSectionProps) {
-  const { id: activeDashboardId } = useParams();
-  const isSharedDashboard = useShallowSharedAppStore(
-    (s) => s.getDashboardById(activeDashboardId) !== undefined,
-  );
-  const { isExpanded, toggleExpanded } = useShallowSidebarStore((state) => ({
-    isExpanded: state.sectionIsExpanded(id) && !disabled,
-    toggleExpanded: state.toggleExpanded,
+  const region = useId();
+  const { expanded, compact, toggle } = useShallowSidebarStore((s) => ({
+    expanded: s.sectionIsExpanded(id) && !disabled,
+    compact: !s.effectiveExpanded,
+    toggle: s.toggleExpanded,
   }));
-
-  const onToggle = useCallback(() => toggleExpanded(id), [id, toggleExpanded]);
-
-  const overrides = useMemo(
-    () => ({ tabs: activeDashboardId && !isSharedDashboard }),
-    [activeDashboardId, isSharedDashboard],
-  );
-
-  useEffect(() => {
-    if (isExpanded && overrides[id]) {
-      triggerCustomEvent("scrollToTabItem", { tabId: activeDashboardId });
-    }
-  }, [isExpanded]);
-
+  const dashboards = id === "tabs" || id === "shared-tabs";
   return (
     <div id={id} className={className} {...props}>
       <div
-        data-section-header={true}
-        className="w-full flex items-center overflow-hidden
-        @max-[100px]:justify-center @max-[100px]:flex-col @max-[100px]:gap-0.5 @min-[100px]:justify-between"
+        data-section-header
+        className="flex items-center justify-between @max-[100px]:flex-col"
       >
-        <div
-          className={cn(
-            "flex w-full items-center gap-0.5 justify-between @max-[100px]:justify-center",
-            {
-              "pb-1.5": isExpanded && id === "tabs",
-            },
-          )}
-        >
-          <div
-            onClick={onToggle}
-            className={cn(
-              "flex items-center gap-0.5 min-w-0 overflow-hidden @max-[100px]:justify-center cursor-pointer",
-              {
-                "opacity-50 cursor-not-allowed": disabled,
-              },
-            )}
+        <Tooltip message={tooltipMessage || title} position="right" hide={!compact}>
+          <button
+            type="button"
+            aria-label={title}
+            aria-expanded={expanded}
+            aria-controls={region}
+            disabled={disabled}
+            onClick={() => toggle(id)}
+            className="workspace-sidebar-disclosure flex items-center gap-1 min-w-0 px-1"
           >
-            <div
-              className="obb-icon-btn-v2
-              @max-[100px]:mx-auto size-6 flex-shrink-0"
-            >
-              <Icon
-                id="chevron-right"
-                className={cn(
-                  "duration-200 transform transition-transform size-4 text-light-500",
-                  { "rotate-90": isExpanded },
-                )}
-              />
-            </div>
-
-            <span className="@max-[100px]:hidden flex flex-col gap-0.5 overflow-hidden select-none min-w-0">
-              <span className="truncate text-2xs uppercase tracking-widest text-light-500 dark:text-light-600 whitespace-nowrap">
-                {title}
-              </span>
-            </span>
-          </div>
-
-          {actions && (
-            <span
-              className="flex items-center flex-shrink-0 @max-[100px]:hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {actions}
-            </span>
-          )}
-        </div>
-
-        {actions && (
-          <span
-            className="@min-[100px]:hidden flex items-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {actions}
-          </span>
-        )}
+            <Icon
+              id="chevron-right"
+              className={cn("size-4", expanded && "rotate-90")}
+            />
+            <span className="truncate @max-[100px]:hidden">{title}</span>
+          </button>
+        </Tooltip>
+        {actions}
       </div>
-      <AnimatePresence initial={false}>
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          transition={{
-            duration: 0.3,
-            ease: [0.87, 0, 0.13, 1], // cubic-bezier easing
-          }}
-          style={{ overflow: "hidden" }}
-          className={cn({
-            "flex flex-col flex-1 min-h-0": id === "tabs" || id === "shared-tabs",
-          })}
-          variants={variants}
-          animate={isExpanded || overrides[id] ? "enter" : "exit"}
-        >
-          {children}
-        </motion.div>
-      </AnimatePresence>
+      <div
+        id={region}
+        hidden={!expanded}
+        className={expanded && dashboards ? "flex flex-col flex-1 min-h-0" : undefined}
+      >
+        {children}
+      </div>
+      {dashboards && !expanded && !disabled && (
+        <CurrentDashboard shared={id === "shared-tabs"} />
+      )}
     </div>
   );
 }

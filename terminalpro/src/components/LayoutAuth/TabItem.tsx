@@ -1,82 +1,24 @@
-import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
-import posthog from "posthog-js";
+import { getItemTooltip, SelectionDropdown } from "./TabItemDetails";
 import {
   forwardRef,
   memo,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   useCallback,
-  useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import type { TreeItem, TreeItemRenderContext } from "react-complex-tree";
 import { useNavigate } from "react-router-dom";
-import DashboardPopup from "~/components/LayoutAuth/DropdownSubs/DashboardPopup";
-import FolderPopup from "~/components/LayoutAuth/DropdownSubs/FolderPopup";
+import { useMobile } from "~/lib/providers/MobileProvider";
 import { TOOLTIP_OPEN_DELAY_MS } from "~/lib/constants";
-import {
-  type Item,
-  type SideBarItem,
-  useAppStore,
-  useShallowAppStore,
-} from "~/lib/state/app";
-import { useBackendConnectorStore } from "~/lib/state/backendConnector";
+import { type SideBarItem, useShallowAppStore } from "~/lib/state/app";
 import { useShallowSidebarStore } from "~/lib/state/sidebar";
 import { useToastStore } from "~/lib/state/toast";
-import { cn, formatDate } from "~/lib/utils";
-import { extractCustomTemplateInfo } from "~/lib/utils/createTemplates";
+import { cn } from "~/lib/utils";
 import { NotificationId, showNotificationWithRememberMe } from "~/lib/utils/toast";
 import Icon from "../Icon";
 import Tooltip, { TooltipProvider } from "../Tooltip";
-
-function getItemTooltip(item: Item, collapsed: boolean) {
-  if (!item) return "";
-  if (!collapsed) {
-    if (item.isFolder) return item.data?.name;
-
-    // Show extended info for dashboards
-    return <TooltipContent item={item} />;
-  }
-  // it should return the folder name if it's a folder
-  // and the dashboard name if it's a dashboard
-  // but they both need to include the folders path
-  // e.g., "Folder 1 / Folder 2 / Dashboard 1"
-  // or "Folder 1 / Dashboard 1"
-  // or "Dashboard 1"
-  let path = item.data?.name; // start with the current item's name
-  const items = useAppStore.getState().items;
-  // find the parent of the current item
-  let parentItem = items[item.parentId];
-
-  // while there is a parent item and it's not the root folder
-  while (parentItem && !parentItem.isRoot) {
-    // prepend the parent item's name to the path
-    path = `${parentItem.data?.name} / ${path}`;
-
-    // find the next parent
-    parentItem = items[parentItem.parentId];
-  }
-
-  return path;
-}
-
-function TooltipContent({ item }: { item: Item }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <div>
-        <strong>Created:</strong>{" "}
-        {item.created_date ? formatDate(new Date(item.created_date)) : "N/A"}
-      </div>
-      {item.updated_date && (
-        <div>
-          <strong>Last update:</strong> {formatDate(new Date(item.updated_date))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function getNotificationId(isFolder: boolean, isShared: boolean): NotificationId {
   // First we check if the item is shared
@@ -92,98 +34,6 @@ function getNotificationId(isFolder: boolean, isShared: boolean): NotificationId
   return isFolder ? undefined : NotificationId.DeleteDashboard;
 }
 
-function hasActiveChild(
-  item: TreeItem | SideBarItem,
-  activeItem: TreeItem["index"],
-  getSideBarItem: (id: string) => SideBarItem | undefined,
-): boolean {
-  if (!item?.isFolder) return item?.index === activeItem;
-
-  const childrenSideBarItems = item.children
-    .map((childId: string) => getSideBarItem(childId))
-    .filter((child) => child !== undefined);
-
-  let hasActive = false;
-  while (hasActive === false) {
-    for (const child of childrenSideBarItems) {
-      hasActive ||= child.index === activeItem;
-      if (child.isFolder) {
-        hasActive ||= hasActiveChild(child, activeItem, getSideBarItem);
-      }
-    }
-    break;
-  }
-
-  return hasActive;
-}
-
-const SelectionDropdown = memo(
-  ({
-    open,
-    setOpen,
-    item,
-    depth,
-    deleteItem,
-    collapsed,
-  }: {
-    open: boolean;
-    setOpen: (open: boolean) => void;
-    item: TreeItem<any>;
-    depth: number;
-    deleteItem: (item: TreeItem<any>) => void;
-    collapsed: boolean;
-  }) => {
-    return (
-      <DropdownMenuPrimitive.Root open={open} onOpenChange={setOpen} modal={true}>
-        <DropdownMenuPrimitive.Trigger
-          className={cn(
-            "transition-opacity duration-200 group-hover:opacity-100 cursor-pointer",
-            { "opacity-100": open, "opacity-0 max-md:opacity-100": !open },
-          )}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-        >
-          <Icon id="dots-horizontal" className="w-4 text-light-600! dark:text-white!" />
-        </DropdownMenuPrimitive.Trigger>
-        <DropdownMenuPrimitive.Portal>
-          <DropdownMenuPrimitive.Content
-            align="start"
-            side={collapsed ? "right" : undefined}
-            sideOffset={collapsed ? 24 : undefined}
-            collisionPadding={16}
-            onCloseAutoFocus={(e) => e.preventDefault()}
-            className={cn(
-              "z-[60] radix-side-bottom:animate-slide-down radix-side-top:animate-slide-up",
-              "w-48",
-              "obb-dropdown-container",
-            )}
-          >
-            {item.isFolder ? (
-              <FolderPopup
-                item={item}
-                deleteItem={deleteItem}
-                depth={depth}
-                setOpen={setOpen}
-              />
-            ) : (
-              <DashboardPopup
-                item={item as TreeItem<any> & { index: string }}
-                deleteItem={deleteItem}
-                depth={depth}
-                setOpen={setOpen}
-              />
-            )}
-          </DropdownMenuPrimitive.Content>
-        </DropdownMenuPrimitive.Portal>
-      </DropdownMenuPrimitive.Root>
-    );
-  },
-);
-
-SelectionDropdown.displayName = "SelectionDropdown";
-
 export const TabItem = forwardRef<
   HTMLLIElement,
   {
@@ -195,26 +45,19 @@ export const TabItem = forwardRef<
     context: Partial<TreeItemRenderContext<never>>;
   }
 >((props, _ref) => {
+  const isMobile = useMobile((s) => s.isMobile);
   const collapsed = useShallowSidebarStore((state) => !state.effectiveExpanded);
 
   const { title, arrow, depth, context, children, item } = props;
 
   const navigate = useNavigate();
-  const { getSideBarItem, getLastInnerTab, removeTab, deleteFolder } =
-    useShallowAppStore((state) => ({
-      getSideBarItem: state.getSideBarItem,
-      getLastInnerTab: state.getLastInnerTab,
-      removeTab: state.removeTab,
-      deleteFolder: state.deleteFolder,
-    }));
-
-  const { isActive, setActiveItem } = useShallowSidebarStore((state) => ({
-    isActive: hasActiveChild(item, state.activeItem, getSideBarItem),
-    setActiveItem: state.setActiveItem,
+  const { removeTab, deleteFolder } = useShallowAppStore((state) => ({
+    removeTab: state.removeTab,
+    deleteFolder: state.deleteFolder,
   }));
 
-  const sidebarCollapsed = useShallowSidebarStore(
-    (state) => !state.expandedMyDashboards,
+  const isActive = useShallowSidebarStore(
+    (s) => !item.isFolder && s.activeItem === item.index,
   );
 
   const [open, setOpen] = useState(false);
@@ -283,44 +126,6 @@ export const TabItem = forwardRef<
     [itemData, getNotificationId, handleDelete, deleteFolder, removeTab, navigate],
   );
 
-  const onClick = useCallback(() => {
-    const tab = getLastInnerTab(item.index as string);
-    if (item.isFolder) return context.toggleExpandedState();
-
-    if (posthog) {
-      const templateId = itemData.data?.templateId;
-      const { getApiSourceById } = useBackendConnectorStore.getState();
-      const templateInfo = extractCustomTemplateInfo(templateId);
-      const source = templateInfo.sourceId
-        ? getApiSourceById(templateInfo.sourceId)
-        : undefined;
-
-      posthog.capture("sidebar_app_opened", {
-        tab_id: item.index,
-        tab_name: itemData.data?.name,
-        template_id: templateId,
-        tab_type: itemData.data?.type,
-        app_type: source?.vendorApp
-          ? "listed"
-          : templateId?.startsWith("custom-")
-            ? "user"
-            : "openbb",
-        listed_app_id: source?.vendorApp?.uuid,
-        vendor_name: source?.vendorApp?.name,
-      });
-    }
-
-    setActiveItem(item.index);
-    queueMicrotask(() => navigate(`/app/${item.index}${tab && `?tab=${tab}`}`));
-  }, [
-    context.toggleExpandedState,
-    item.isFolder,
-    item.index,
-    itemData.data,
-    navigate,
-    getLastInnerTab,
-  ]);
-
   const onClickDelete = useCallback(
     (e: ReactMouseEvent) => {
       e.preventDefault();
@@ -349,42 +154,30 @@ export const TabItem = forwardRef<
     [open, setOpen, item, depth, deleteItem, collapsed],
   );
 
-  const liElementRef = useRef<HTMLLIElement | null>(null);
-
-  useEffect(() => {
-    if (liElementRef.current)
-      liElementRef.current.style.paddingLeft = `${(collapsed ? 1 : depth + 1) * 0.5}rem`;
-  }, [liElementRef, collapsed, depth]);
-
   const tooltipContent = useMemo(
     () => (
       <li
-        role="treeitem"
+        {...context.itemContainerWithChildrenProps}
         style={{
           paddingLeft: `${(collapsed ? 1 : depth + 1) * 0.5}rem`,
         }}
-        ref={liElementRef}
         onContextMenu={handleContextMenu}
         id={`tab-${item.index}`}
-        aria-label={"dashboard"}
+        {...context.itemContainerWithoutChildrenProps}
+        {...context.interactiveElementProps}
+        role="treeitem"
+        aria-label={item.data?.name || "Untitled"}
+        aria-current={isActive ? "page" : undefined}
         className={cn(
           "obb-navigation-item group relative w-full justify-between",
           "@min-[100px]:title-container @max-[100px]:h-8 @max-[100px]:w-8!",
-          "@max-[100px]:hover:bg-light-200 @max-[100px]:dark:hover:bg-dark-500",
           {
             "bg-general-bg-secondary": open,
-            "obb-navigation-item-active":
-              (isActive && !(item.isFolder && context.isExpanded)) ||
-              (context.isDraggingOver && context.canDropOn && item.isFolder),
-            "drag-over": context.isDraggingOver && context.canDropOn && item.isFolder,
+            "obb-navigation-item-active": isActive,
             "folder-drop-target":
-              context.isDraggingOver && context.canDropOn && item.isFolder, // Added class for drag over state
-            hidden: sidebarCollapsed && !isActive,
+              context.isDraggingOver && context.canDropOn && item.isFolder,
           },
         )}
-        {...context.itemContainerWithoutChildrenProps}
-        {...context.interactiveElementProps}
-        onClick={onClick}
       >
         <span className="flex items-center gap-0.5 w-full overflow-hidden">
           {item.isFolder ? (
@@ -396,10 +189,7 @@ export const TabItem = forwardRef<
           ) : (
             <Icon
               id={itemData.isShared ? "dashboard-shared" : "file-04"}
-              className={cn("min-w-[16px] flex-shrink-0", {
-                "text-brand-main dark:text-brand-lighter": !itemData.isShared,
-                "text-[#F97316]! dark:text-[#F97316]!": itemData.isShared,
-              })}
+              className="min-w-[16px] flex-shrink-0"
             />
           )}
           <span
@@ -410,14 +200,12 @@ export const TabItem = forwardRef<
           >
             <span
               className={cn(
-                "truncate text-light-700 dark:text-light-300 select-none",
+                "truncate select-none",
                 "@min-[100px]:mr-4 w-full max-w-[calc(100%-10px)]",
                 {
                   "max-md:max-w-[calc(100%-36px)] group-hover:max-w-[calc(100%-36px)]":
                     !item.isFolder,
                   "max-w-[calc(100%-36px)]": !item.isFolder && open,
-                  "text-black! dark:text-white!":
-                    isActive && !(item.isFolder && context.isExpanded),
                 },
               )}
             >
@@ -431,30 +219,36 @@ export const TabItem = forwardRef<
 
         <span className="@max-[100px]:invisible @max-[100px]:pointer-events-none absolute right-1 flex gap-1 z-50">
           {selectionMemo}
-          <span
-            className={cn("transition-opacity duration-200 group-hover:opacity-100", {
-              "opacity-100": open,
-              "opacity-0 max-md:opacity-100": !open,
-            })}
+          <button
+            aria-label={`Delete ${item.data?.name || "Untitled"}`}
+            className={cn(
+              "transition-opacity duration-200 group-hover:opacity-100 focus-visible:opacity-100",
+              {
+                "opacity-100": open,
+                "opacity-0 max-md:opacity-100": !open,
+              },
+            )}
             onClick={onClickDelete}
           >
-            <Icon id="trash-04" className="w-4 !text-light-600 dark:!text-white" />
-          </span>
+            <Icon id="trash-04" className="w-4" />
+          </button>
         </span>
       </li>
     ),
     [
-      liElementRef,
+      item,
+      depth,
+      collapsed,
+      itemData,
       isActive,
-      sidebarCollapsed,
       context.isExpanded,
       context.isDraggingOver,
       context.canDropOn,
       context.interactiveElementProps,
       context.itemContainerWithoutChildrenProps,
+      context.itemContainerWithChildrenProps,
       title,
       arrow,
-      onClick,
       selectionMemo,
       open,
       onClickDelete,
@@ -474,14 +268,14 @@ export const TabItem = forwardRef<
           id={`tab-${item.index}-tooltip`}
           key={`tab-${item.index}-tooltip`}
           message={tooltipMessage}
-          hide={open}
+          hide={open || isMobile}
           position="right"
         >
           {tooltipContent}
         </Tooltip>
       </TooltipProvider>
     ),
-    [tooltipMessage, open, collapsed, tooltipContent, item.index],
+    [tooltipMessage, open, isMobile, tooltipContent, item.index],
   );
   return useMemo(
     () =>
@@ -490,7 +284,6 @@ export const TabItem = forwardRef<
           className={cn({
             "border dark:border-dark-500 border-light-200 bg-light-100 dark:bg-dark-750 rounded p-0.5":
               item.isFolder && collapsed && context.isExpanded,
-            hidden: sidebarCollapsed && !isActive,
           })}
         >
           {tooltipMemo}
@@ -498,16 +291,7 @@ export const TabItem = forwardRef<
           {children}
         </div>
       ) : null,
-    [
-      hasData,
-      isActive,
-      sidebarCollapsed,
-      context.isExpanded,
-      collapsed,
-      item?.isFolder,
-      tooltipMemo,
-      children,
-    ],
+    [hasData, context.isExpanded, collapsed, item?.isFolder, tooltipMemo, children],
   );
 });
 

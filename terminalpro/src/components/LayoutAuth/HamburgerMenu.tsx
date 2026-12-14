@@ -262,6 +262,7 @@ function HamburgerMenu({ isMobile = false }: { isMobile?: boolean }) {
     <DropdownMenu open={isHamburgerMenuOpen} onOpenChange={toggleHamburgerMenu}>
       <Tooltip message="Settings Menu">
         <DropdownMenuTrigger
+          aria-label="Settings Menu"
           className={cn("p-1 obb-icon-btn-v2 size-6", {
             "bg-light-50 dark:bg-dark-700": isHamburgerMenuOpen,
           })}

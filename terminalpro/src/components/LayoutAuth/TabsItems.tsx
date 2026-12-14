@@ -3,7 +3,6 @@ import {
   type MutableRefObject,
   memo,
   useCallback,
-  useEffect,
   useMemo,
 } from "react";
 import {
@@ -16,18 +15,16 @@ import {
   type TreeRenderProps,
 } from "react-complex-tree";
 import "react-complex-tree/lib/style-modern.css";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { v4 as uuidv4 } from "uuid";
 import { useCreateRef } from "~/hooks/useRefHooks";
-import {
-  type SideBarItem,
-  type SideBarItems,
-  useShallowAppStore,
-} from "~/lib/state/app";
+import { type SideBarItems, useShallowAppStore } from "~/lib/state/app";
 import { useShallowSidebarStore } from "~/lib/state/sidebar";
-import { cn, generateRandomName, isInputFocused, useEventListener } from "~/lib/utils";
+import { cn, generateRandomName } from "~/lib/utils";
 import { Button } from "../ds/atoms/Button";
 import ChevronRightIcon from "../Icons/ChevronRight";
+import { recursiveChildrenIds, useTabsItems } from "./useTabsItems";
+import { useOpenDashboard } from "./useOpenDashboard";
 import TabItem from "./TabItem";
 
 function RenderItemsContainer({ children, containerProps }) {
@@ -49,7 +46,14 @@ function renderItemArrow({
   context,
 }: ComponentProps<TreeRenderProps["renderItemArrow"]>) {
   return item.isFolder ? (
-    <span {...context.arrowProps} className="ml-0.5 mr-8">
+    <span
+      {...context.arrowProps}
+      onClick={(event) => {
+        event.stopPropagation();
+        context.arrowProps.onClick?.(event);
+      }}
+      className="ml-0.5 mr-8"
+    >
       <ChevronRightIcon
         className={cn("w-4 h-4 transition-transform duration-300", {
           "transform rotate-90": context.isExpanded,
@@ -95,148 +99,9 @@ type TabsItemsProps = {
   tabsRef: MutableRefObject<HTMLDivElement | null | undefined>;
 };
 
-function recursiveChildrenIds(item: string, items: SideBarItems): string[] {
-  if (!items[item]?.isFolder) return [item];
-  const children = items[item]?.children ?? [];
-  return children.flatMap((child) => recursiveChildrenIds(child, items));
-}
-
-export function useTabsItems(
-  tabsRef: MutableRefObject<HTMLDivElement | null | undefined>,
-) {
-  const id = useParams()?.id;
-  const tabId = useMemo(() => id, [id]);
-
-  const rootItem = useShallowAppStore((state) => state.rootItem);
-  const { currentItems, getLastInnerTab } = useShallowAppStore((state) => ({
-    currentItems: state.sideBarItems,
-    getLastInnerTab: state.getLastInnerTab,
-  }));
-
-  const expandedItems = useShallowSidebarStore((state) => state.expandedItems);
-  const sideBarStore = useShallowSidebarStore((state) => ({
-    isActive: state.activeItem === tabId,
-    setActiveItem: state.setActiveItem,
-    setExpandedItems: state.setExpandedItems,
-    setSelectedItems: state.setSelectedItems,
-  }));
-
-  const currentItemsRef = useCreateRef(currentItems);
-  const expandedItemsRef = useCreateRef(expandedItems);
-
-  const itemsArray = useMemo(
-    () =>
-      rootItem?.children?.flatMap((child) =>
-        recursiveChildrenIds(child, currentItemsRef.current),
-      ),
-    [rootItem?.children, currentItemsRef],
-  );
-
-  const navigate = useNavigate();
-
-  const scrollIntoView = useCallback(
-    async (item: TreeItemIndex, setActive = true) => {
-      if (!tabsRef.current) return;
-
-      const elem = tabsRef.current.querySelector(
-        `[data-rct-item-id="${item}"]`,
-      ) as HTMLElement;
-
-      if (!elem) return;
-      const { scrollTop, clientHeight } = tabsRef.current;
-
-      const elemBottom = elem.offsetTop + elem.clientHeight <= scrollTop + clientHeight;
-      const elemInView = elemBottom && elem.offsetTop >= scrollTop;
-
-      setActive && sideBarStore.setActiveItem(item);
-      if (elemInView) return;
-      elem.scrollIntoView({
-        behavior: "auto",
-        block: "nearest",
-        inline: "nearest",
-      });
-    },
-    [tabsRef],
-  );
-
-  const handleKeyboardNavigation = useCallback(
-    (event: KeyboardEvent) => {
-      if (isInputFocused(event?.target)) return;
-
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        (event.key === "ArrowUp" || event.key === "ArrowDown")
-      ) {
-        event.preventDefault();
-        if (!(itemsArray?.length && tabId)) return;
-
-        const currentIndex = itemsArray.indexOf(tabId);
-
-        const index =
-          event.key === "ArrowDown"
-            ? currentIndex + 1
-            : currentIndex - 1 + itemsArray.length;
-
-        const nextIndex = index % itemsArray.length;
-
-        const newFocusedItemId = itemsArray[nextIndex];
-
-        scrollIntoView(newFocusedItemId);
-        const innerTab = getLastInnerTab(newFocusedItemId);
-        // Navigate to the new item
-        navigate(`/app/${newFocusedItemId}${innerTab && `?tab=${innerTab}`}`);
-      }
-    },
-    [tabId, itemsArray, navigate],
-  );
-
-  useEffect(() => {
-    tabId && queueMicrotask(() => setTimeout(() => scrollIntoView(tabId, false), 300));
-    if (sideBarStore.isActive) return;
-    sideBarStore.setActiveItem(tabId);
-  }, [tabId]);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    window.addEventListener("keydown", handleKeyboardNavigation, {
-      signal: ctrl.signal,
-    });
-    return () => ctrl.abort();
-  }, [handleKeyboardNavigation]);
-
-  useEventListener("scrollToTabItem", (detail) => {
-    if (detail?.tabId)
-      queueMicrotask(() => setTimeout(() => scrollIntoView(detail.tabId), 300));
-  });
-
-  useEffect(() => {
-    if (tabId) {
-      const currentItems = currentItemsRef.current;
-      const findParents = (
-        itemId: TreeItemIndex,
-        itemsMap: Record<string, SideBarItem>,
-      ): TreeItemIndex[] => {
-        const parentId = currentItems[itemId]?.parentId;
-
-        return parentId ? [parentId, ...findParents(parentId, itemsMap)] : [];
-      };
-
-      const item = currentItems[tabId];
-      if (item) {
-        // Find all parent IDs
-        const parentIds = findParents(tabId, currentItems);
-        if (parentIds.some((parentId) => !expandedItemsRef.current.includes(parentId)))
-          // Ensure all parents are expanded
-          sideBarStore.setExpandedItems((prevExpandedItems) =>
-            Array.from(new Set([...prevExpandedItems, ...parentIds])),
-          );
-      }
-    }
-  }, [tabId, currentItemsRef]);
-}
-
 function TabsItems({ tabsRef }: TabsItemsProps) {
   useTabsItems(tabsRef);
+  const openDashboard = useOpenDashboard();
 
   const [noDashboards, updateItems] = useShallowAppStore((state) => [
     !state.hasItems,
@@ -443,7 +308,7 @@ function TabsItems({ tabsRef }: TabsItemsProps) {
 
   const viewState = useMemo(
     () => ({ sidebar: { focusedItem, expandedItems, selectedItems } }),
-    [expandedItems, selectedItems],
+    [focusedItem, expandedItems, selectedItems],
   );
 
   const treeMemo = useMemo(
@@ -463,13 +328,21 @@ function TabsItems({ tabsRef }: TabsItemsProps) {
         onFocusItem={onFocusItem}
         onExpandItem={onExpandItem}
         onCollapseItem={onCollapseItem}
+        onPrimaryAction={openDashboard}
         onSelectItems={onSelectItems}
         onDrop={handleOnDrop}
       >
         {treeContentMemo}
       </ControlledTreeEnvironment>
     ),
-    [viewState, currentItems, handleOnDrop, treeContentMemo, sidebarExpanded],
+    [
+      viewState,
+      currentItems,
+      handleOnDrop,
+      treeContentMemo,
+      sidebarExpanded,
+      openDashboard,
+    ],
   );
 
   return noDashboards ? <NoDashboards /> : treeMemo;

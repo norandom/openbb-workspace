@@ -5,7 +5,6 @@ import Icon from "~/components/Icon";
 import type { IconId } from "~/components/Icon.types";
 import { useMobile } from "~/lib/providers/MobileProvider";
 import { useShallowThemeStore } from "~/lib/state/theme";
-import { cn } from "~/lib/utils";
 
 interface TabItem {
   label: string;
@@ -83,11 +82,11 @@ export default function BottomTabBar() {
       {tabs.map((tab) => (
         <button
           key={tab.label}
+          id={tab.label === "Menu" ? "workspace-mobile-menu" : undefined}
+          aria-haspopup={tab.label === "Menu" ? "dialog" : undefined}
+          aria-current={tab.isActive ? "page" : undefined}
           onClick={tab.action}
-          className={cn(
-            "flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 pt-2 pb-1",
-            tab.isActive ? "text-tab-action-active" : "text-ds-text-caption",
-          )}
+          className="workspace-dashboard-tab flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 pt-2 pb-1"
         >
           <Icon id={tab.icon} className="size-5" />
           <span className="text-[10px] leading-tight">{tab.label}</span>

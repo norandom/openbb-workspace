@@ -90,10 +90,7 @@ function InviteButton() {
 export function Sidebar(props: Props) {
   const { header, search, children } = props;
 
-  const { isProTier, isTrial } = useShallowFeatureFlagsStore((state) => ({
-    isProTier: state.featureFlags?.tier === "pro",
-    isTrial: state.featureFlags?.is_trial,
-  }));
+  const compact = useShallowSidebarStore((state) => !state.effectiveExpanded);
   const theme = useShallowThemeStore((state) => state.theme);
 
   const sideBarHeader = useMemo(() => {
@@ -101,34 +98,37 @@ export function Sidebar(props: Props) {
       <div
         className="@max-[100px]:flex-col
         flex w-full items-center justify-between
-        @max-[100px]:gap-2 text-light-900 dark:text-white mb-2.5"
+        @max-[100px]:gap-2 text-general-label mb-2.5"
       >
-        <Link
-          to="/app"
-          className="@max-[100px]:flex-col flex items-center justify-center gap-2"
-        >
-          {leftSidebarLogo ? (
-            <img
-              src={
-                theme === "dark" && leftSidebarLogoDark
-                  ? leftSidebarLogoDark
-                  : leftSidebarLogo
-              }
-              alt={wlName || "Logo"}
-              className="size-9 object-contain"
-            />
-          ) : (
-            <Icon
-              id="minimal-logo-icon"
-              className="h-4 w-8 text-light-800 dark:text-white"
-            />
-          )}
-          {wlName === "QOpenBB" && (
-            <span className="@max-[150px]:hidden font-mono font-bold text-base tracking-wide" aria-hidden="true">
-              QOpenBB
-            </span>
-          )}
-        </Link>
+        <Tooltip message={wlName || "Workspace"} position="right" hide={!compact}>
+          <Link
+            aria-label={wlName || "Workspace"}
+            to="/app"
+            className="@max-[100px]:flex-col flex items-center justify-center gap-2"
+          >
+            {leftSidebarLogo ? (
+              <img
+                src={
+                  theme === "dark" && leftSidebarLogoDark
+                    ? leftSidebarLogoDark
+                    : leftSidebarLogo
+                }
+                alt={wlName || "Logo"}
+                className="size-9 object-contain"
+              />
+            ) : (
+              <Icon id="minimal-logo-icon" className="h-4 w-8 text-general-label" />
+            )}
+            {wlName === "QOpenBB" && (
+              <span
+                className="@max-[150px]:hidden font-mono font-bold text-base tracking-wide"
+                aria-hidden="true"
+              >
+                QOpenBB
+              </span>
+            )}
+          </Link>
+        </Tooltip>
         {header && (
           <div className="@max-[100px]:flex-col flex items-center justify-center">
             {header}
@@ -136,7 +136,7 @@ export function Sidebar(props: Props) {
         )}
       </div>
     );
-  }, [header, isProTier, isTrial, theme]);
+  }, [header, compact, theme]);
 
   const searchMemo = useMemo(
     () =>
@@ -238,14 +238,14 @@ function SidebarFooter() {
           position={expanded ? "top" : "right"}
         >
           <button
-            className="body-xs-medium text-2xs text-light-600 dark:text-light-200"
+            className="body-xs-medium text-2xs text-ds-text-caption"
             onClick={() => updateShowChangelog(true)}
           >
             {VERSION}
           </button>
         </Tooltip>
         {isWhitelabel && (
-          <p className="text-center body-xs-regular text-2xs text-light-500 dark:text-light-400">
+          <p className="text-center body-xs-regular text-2xs text-ds-text-caption">
             Powered by OpenBB
           </p>
         )}
