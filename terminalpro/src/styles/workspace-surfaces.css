@@ -1,0 +1,89 @@
+:root {
+  --workspace-canvas: #f0f4f8;
+  --workspace-panel: #f8fafc;
+  --workspace-header: #e6edf4;
+  --workspace-divider: #c4d1de;
+  --workspace-control-boundary: #596f82;
+  --workspace-text: #25364a;
+  --workspace-secondary-text: #495e72;
+  --workspace-stage: #865000;
+  --workspace-evidence: #006d79;
+  --workspace-rise: #00582f;
+  --workspace-fall: #a11529;
+}
+
+:root.dark {
+  --workspace-canvas: #090e14;
+  --workspace-panel: #0e151d;
+  --workspace-header: #1b2836;
+  --workspace-divider: #2a3846;
+  --workspace-control-boundary: #8193a6;
+  --workspace-text: #e4edf5;
+  --workspace-secondary-text: #a8b8c9;
+  --workspace-stage: #ffb648;
+  --workspace-evidence: #51d6dc;
+  --workspace-rise: #53f3a5;
+  --workspace-fall: #ff8190;
+}
+
+/* Portaled controls inherit the same document tokens as their originating frame. */
+:root {
+  --surface-page: var(--workspace-canvas);
+  --surface-card: var(--workspace-panel);
+  --surface-header: var(--workspace-header);
+  --surface-divider: var(--workspace-divider);
+  --general-bg-primary: var(--workspace-panel);
+  --general-bg-primary-hover: var(--workspace-header);
+  --general-bg-secondary: var(--workspace-header);
+  --general-bg-secondary-hover: color-mix(in srgb, var(--workspace-control-boundary) 12%, var(--workspace-header));
+  --general-border-primary: var(--workspace-control-boundary);
+  --general-border-secondary: var(--workspace-divider);
+  --general-label: var(--workspace-text);
+  --general-label-hover: var(--workspace-text);
+  --text-heading: var(--workspace-text);
+  --text-subtitle: var(--workspace-text);
+  --text-body: var(--workspace-text);
+  --text-caption: var(--workspace-secondary-text);
+  --text-support: var(--workspace-secondary-text);
+  --dropdown-bg: var(--workspace-panel);
+  --dropdown-border: var(--workspace-divider);
+  --tooltip-bg: var(--workspace-panel);
+  --search-widget-background: var(--workspace-panel);
+  --input-bg: var(--workspace-panel);
+  --input-bg-hover: var(--workspace-header);
+  --btn-outlined-border: var(--workspace-control-boundary);
+  --btn-outlined-border-hover: var(--workspace-text);
+  --btn-outlined-label: var(--workspace-text);
+  --btn-secondary-bg: var(--workspace-panel);
+  --btn-secondary-border: var(--workspace-control-boundary);
+  --btn-secondary-bg-hover: var(--workspace-header);
+  --btn-ghost-bg-hover: var(--workspace-header);
+  --btn-ghost-label: var(--workspace-text);
+  --table-header-bg: var(--workspace-header);
+  --table-cell-bg: var(--workspace-panel);
+  --table-cell-bg-hover: var(--workspace-header);
+}
+
+#workarea {
+  --q-bg: var(--workspace-canvas);
+  --q-panel: var(--workspace-panel);
+  --q-heading: var(--workspace-header);
+  --q-rule: var(--workspace-divider);
+  --q-text: var(--workspace-text);
+  --q-amber: var(--workspace-stage);
+  --q-cyan: var(--workspace-evidence);
+  --q-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  color: var(--q-text);
+  background: var(--q-bg);
+}
+
+#workarea .group\/widget {
+  border-radius: 0;
+  background-color: var(--q-panel);
+  box-shadow: inset 0 0 0 1px var(--q-rule);
+  font-variant-numeric: tabular-nums;
+}
+#workarea .group\/widget > .transition-all {
+  background: var(--q-heading);
+  border-bottom: 1px solid var(--q-rule);
+}

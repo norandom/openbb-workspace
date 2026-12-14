@@ -9,6 +9,7 @@ import { RouterProvider } from "react-router-dom";
 import queryClient from "./queryClient";
 import "react-resizable/css/styles.css";
 import "./index.css";
+import "./styles/workspace-surfaces.css";
 import { registerSW } from "virtual:pwa-register";
 import { PostHogProvider } from "posthog-js/react";
 import { ErrorBoundary } from "react-error-boundary";
