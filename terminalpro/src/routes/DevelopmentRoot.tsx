@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import RootLayout from "../components/RootLayout";
+import { personalFolderLinks } from "~/lib/exploration/personalFolders";
 import { useAuthStore } from "~/lib/state/auth";
 import { loginSuccess as restoreWorkspace } from "./login";
 
@@ -19,6 +20,7 @@ async function loadWorkspace() {
   });
   if (!response.ok) throw new Error("Development context unavailable");
   const context = await response.json();
+  personalFolderLinks(context.dash_sync?.owned);
   // The API client expects a nonempty token. This public marker carries no credentials.
   await restoreWorkspace({ ...context, access_token: "development", status: 200 });
   useAuthStore.getState().updateOnboarding(false);
