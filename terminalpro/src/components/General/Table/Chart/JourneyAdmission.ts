@@ -37,7 +37,7 @@ export function useAdmission(
     };
   }, [workspace.step.id, source.selection]);
   async function confirm(plan: ConfirmedPlan) {
-    if (scope.current) return;
+    if (scope.current || source.seriesOnly) return;
     const controller = new AbortController();
     scope.current = controller;
     const grant = (root ? entry : independent).frame.research;
@@ -77,7 +77,8 @@ export function useAdmission(
         !choice ||
         choice.unavailableReason ||
         choice.definitionRevision !== plan.definitionRevision ||
-        !isEqual(root ? entry.readOpening() : source.selection, plan.source) ||
+        (root && !isEqual(entry.readOpening(), entry.selection)) ||
+        !isEqual(source.selection, plan.source) ||
         context.accessRevision !== plan.accessRevision
       ) {
         report("The plan changed. Choose the destination again to review it.");
@@ -91,7 +92,7 @@ export function useAdmission(
           nativeOwner: source.owner,
         },
         plan.source,
-        !root,
+        true,
       );
       onOpen();
     } catch {

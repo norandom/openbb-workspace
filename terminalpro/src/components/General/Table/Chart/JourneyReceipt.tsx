@@ -1,3 +1,4 @@
+import { Button } from "~/components/ds/atoms/Button";
 import isEqual from "lodash.isequal";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ConfirmedPlan } from "~/lib/exploration/journey/types";
@@ -140,9 +141,14 @@ function AcquiredGrid({
               ))}
             </select>
           </label>
-          <button disabled={!source} onClick={() => source && branch?.(source)}>
-            Explore measure
-          </button>
+          <Button
+            size="xs"
+            variant="secondary"
+            disabled={!source}
+            onClick={() => source && branch?.(source)}
+          >
+            Add data
+          </Button>
         </>
       )}
       <JourneyWidget

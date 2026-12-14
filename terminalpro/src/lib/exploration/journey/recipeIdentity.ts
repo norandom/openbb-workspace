@@ -11,7 +11,12 @@ const datasets: Partial<Record<SavedStep["destination"], readonly string[]>> = {
     "equity.fundamental.income",
     income,
   ],
-  [price]: ["equity/price/historical", "prices", "equity.price.historical", price],
+  [price]: [
+    "equity/price/historical",
+    "prices",
+    "equity.price.historical",
+    price,
+  ],
   [ratios]: [
     "equity/fundamental/ratios",
     "ratios",
@@ -96,4 +101,35 @@ export function matchesEvidence(step: SavedStep) {
   if (destination === news && (field !== "title" || step.selectionKeys.length))
     return false;
   return step.selectionKeys.every((key) => matchesKey(key, step));
+}
+
+// A chart may select another measured field of the very same statement row.
+// The serialized chart axis and the original row must independently agree on
+// its identity before private state can refer to that additional observation.
+export function isSelectedChartRow(
+  step: SavedStep,
+  key: string,
+  primary: Set<string>,
+) {
+  if (step.destination !== "chart-editor" || !key.startsWith("[")) return false;
+  const row: unknown[] = JSON.parse(key);
+  if (!Array.isArray(row) || row.length !== 5) return false;
+  const [dataset, instrument, field, period, ordinal] = row;
+  if (
+    !primary.has(
+      JSON.stringify([dataset, instrument, step.field, period, ordinal]),
+    )
+  )
+    return false;
+  return step.snapshot.axes.y.some((column) => {
+    if (!column.startsWith("[")) return false;
+    const axis = JSON.parse(column);
+    return (
+      axis[0] === step.stamp.source &&
+      axis[1] === dataset &&
+      axis[2] === instrument &&
+      axis[3] === field &&
+      axis[8] === step.stamp.revision
+    );
+  });
 }

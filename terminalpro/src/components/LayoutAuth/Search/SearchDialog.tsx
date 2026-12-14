@@ -1,4 +1,9 @@
-import Fuse, { type FuseResult, type IFuseOptions } from "fuse.js";
+import {
+  moveWidgetSearchFocus,
+  searchWidgets,
+  widgetSearchIndex,
+  widgetCategories,
+} from "./widgetSearch";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDebounceValue, useLocalStorage } from "usehooks-ts";
 import { useShallowAppWidgetsStore } from "~/components/AI/hooks/useGetAppWidgets";
@@ -37,26 +42,6 @@ export type SearchDialogState = {
   isShiftPressed: boolean;
   anchorWidgetId: string | null;
 };
-
-const fuseOptions = {
-  keys: [
-    "name",
-    "description",
-    "keywords",
-    "source",
-    "extension",
-    "category",
-    "subCategory",
-    "sourceName",
-  ],
-  includeScore: true,
-  useExtendedSearch: true,
-  distance: 200,
-  threshold: 0.2,
-  minMatchCharLength: 1,
-  findAllMatches: true,
-  ignoreLocation: true,
-} as IFuseOptions<WidgetItem>;
 
 const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
   const {
@@ -125,43 +110,6 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
     [changeSearch],
   );
 
-  const handleHighlight = useCallback(
-    (e: KeyboardEvent, focusedIndex: number) => {
-      if (!itemRefs.current) return;
-
-      e.stopPropagation();
-      e.preventDefault();
-
-      focusedIndex = focusedIndex === -1 ? 0 : focusedIndex;
-      const isDown = e.key === "ArrowDown";
-      const index = isDown
-        ? focusedIndex + 1
-        : focusedIndex - 1 + itemRefs.current?.length;
-
-      let nextIndex = index % itemRefs.current?.length;
-
-      let nextItem: HTMLElement = itemRefs.current?.[nextIndex];
-
-      while (
-        nextItem?.tagName !== "BUTTON" &&
-        nextItem?.id !== "_cancel-add-widgets-button"
-      ) {
-        nextIndex =
-          (isDown ? nextIndex + 1 : nextIndex - 1 + itemRefs.current?.length) %
-          itemRefs.current.length;
-        nextItem = itemRefs.current?.[nextIndex];
-      }
-
-      if (nextItem) {
-        nextItem.scrollIntoView({
-          behavior: "smooth",
-        });
-        nextItem.focus();
-      }
-    },
-    [itemRefs],
-  );
-
   const flatData = useMemo(() => {
     return allWidgets.map((item) => {
       const uniqueId = [
@@ -178,61 +126,13 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
     }) as WidgetItem[];
   }, [allWidgets]);
 
-  const fuseInstance = useMemo(() => {
-    if (flatData.length === 0) return null;
-    return new Fuse(flatData, fuseOptions);
-  }, [flatData, fuseOptions]);
+  const index = useMemo(() => widgetSearchIndex(flatData), [flatData]);
+  const results = useMemo(
+    () => searchWidgets(index, deferredInput, flatData),
+    [index, deferredInput, flatData],
+  );
 
-  const searchQuery = useMemo(() => {
-    const trimmedInput = deferredInput.trim();
-    if (!trimmedInput) return null;
-    if (trimmedInput.length < 2) return null;
-
-    const searchTerms = trimmedInput.split(/\s+/);
-    return {
-      $and: searchTerms.map((term) => ({
-        $or: (fuseOptions.keys as string[]).map((key) => ({
-          [key]: term,
-        })),
-      })),
-    };
-  }, [deferredInput, fuseOptions.keys]);
-
-  const results_flat = useMemo(() => {
-    if (!(searchQuery && fuseInstance)) return [];
-
-    try {
-      return fuseInstance.search(searchQuery) as FuseResult<WidgetItem>[];
-    } catch (e) {
-      console.error("Fuse search error:", e);
-      return [];
-    }
-  }, [fuseInstance, searchQuery]);
-
-  const allCategories = useMemo(() => {
-    const categories = new Set<string>();
-    const lowerCaseCategories = new Set<string>();
-    for (const widget of allWidgets) {
-      const category = widget.category?.trim();
-      const lowerCaseCategory = category?.toLowerCase();
-      if (category && !lowerCaseCategories.has(lowerCaseCategory)) {
-        categories.add(category);
-        lowerCaseCategories.add(lowerCaseCategory);
-      }
-    }
-    return Array.from(categories);
-  }, [allWidgets]);
-
-  const results = useMemo(() => {
-    try {
-      if (deferredInput === "") return flatData;
-
-      return results_flat.map((r) => r.item);
-    } catch (e) {
-      console.error("Error processing search results:", e);
-      return [];
-    }
-  }, [deferredInput, flatData, results_flat]);
+  const allCategories = useMemo(() => widgetCategories(allWidgets), [allWidgets]);
 
   const widgetsArray = useFilterWidgets(results, state);
 
@@ -289,7 +189,7 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
         }
 
         if (["ArrowUp", "ArrowDown"].includes(event.key))
-          return handleHighlight(event, focusedIndex);
+          return moveWidgetSearchFocus(event, itemRefs.current);
 
         if (event.key === "Enter" && !event.shiftKey) {
           if (itemRefs.current[focusedIndex]) {
@@ -306,7 +206,7 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
         return;
       }
     },
-    [search, handleHighlight, itemRefs, inputRef, dispatch],
+    [search, itemRefs, inputRef, dispatch],
   );
 
   const handleOnKeyUp = useCallback(
@@ -395,40 +295,45 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
     [inputRef],
   );
 
+  const tabs = !inSnowflakeNativeApp && (
+    <Tabs
+      className="mt-2.5 mb-4"
+      variant="filled_secondary"
+      value={initialSelectedSearchTab}
+      onValueChange={setInitialSelectedSearchTab}
+      onKeyDownCapture={(event) => {
+        const stopKeys = ["ArrowLeft", "ArrowRight"];
+        if (stopKeys.includes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      <TabsList className={isMobile ? "grid w-full grid-cols-2" : undefined}>
+        {searchTabs.map((tab) => (
+          <TabsTrigger
+            key={tab.id}
+            value={tab.id}
+            className={cn(
+              "inline-flex min-w-0 items-center justify-center gap-2 text-xs",
+              !isMobile && "h-6",
+            )}
+          >
+            <Icon
+              id={tab.id === "widgets" ? "grid-01" : "database-01"}
+              className="size-4 shrink-0"
+            />
+            <span className="truncate">{tab.title}</span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
+
   if (isMobile) {
     return (
       <div className="flex flex-col h-full">
-        {!inSnowflakeNativeApp && (
-          <Tabs
-            className="mt-2.5 mb-4"
-            variant="filled_secondary"
-            value={initialSelectedSearchTab}
-            onValueChange={setInitialSelectedSearchTab}
-            onKeyDownCapture={(event) => {
-              const stopKeys = ["ArrowLeft", "ArrowRight"];
-              if (stopKeys.includes(event.key)) {
-                event.preventDefault();
-                event.stopPropagation();
-              }
-            }}
-          >
-            <TabsList className="grid w-full grid-cols-2">
-              {searchTabs.map((tab) => (
-                <TabsTrigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="inline-flex min-w-0 items-center justify-center gap-2 text-xs"
-                >
-                  <Icon
-                    id={tab.id === "widgets" ? "grid-01" : "database-01"}
-                    className="size-4 shrink-0"
-                  />
-                  <span className="truncate">{tab.title}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
+        {tabs}
         <div className="flex-1 min-h-0 flex flex-col gap-2.5">
           <WidgetMenu
             isFiltered={deferredInput !== ""}
@@ -462,37 +367,7 @@ const SearchDialog = memo(({ isMobile }: { isMobile?: boolean }) => {
       <DialogDescription className="sr-only">
         Search for widgets or add data to your dashboard
       </DialogDescription>
-      {!inSnowflakeNativeApp && (
-        <Tabs
-          className="mt-2.5 mb-4"
-          variant="filled_secondary"
-          value={initialSelectedSearchTab}
-          onValueChange={setInitialSelectedSearchTab}
-          onKeyDownCapture={(event) => {
-            const stopKeys = ["ArrowLeft", "ArrowRight"];
-            if (stopKeys.includes(event.key)) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-        >
-          <TabsList>
-            {searchTabs.map((tab) => (
-              <TabsTrigger
-                key={tab.id}
-                value={tab.id}
-                className="inline-flex gap-2 items-center justify-center h-6 text-xs"
-              >
-                <Icon
-                  id={tab.id === "widgets" ? "grid-01" : "database-01"}
-                  className="size-4"
-                />
-                <span>{tab.title}</span>
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      )}
+      {tabs}
       <div
         className={cn("flex h-full flex-col gap-2.5 overflow-y-auto", {
           "pt-2.5": inSnowflakeNativeApp,

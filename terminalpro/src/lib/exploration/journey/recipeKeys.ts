@@ -134,6 +134,7 @@ const gridCell = z.tuple([
   column,
 ]);
 const control = z.enum([
+  "Add data",
   "history-range",
   "Measure",
   "Explore measure",

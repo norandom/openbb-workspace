@@ -1,17 +1,22 @@
+import { Button } from "~/components/ds/atoms/Button";
 import isEqual from "lodash.isequal";
 import { useEffect, useRef, useState } from "react";
+import { isNative } from "~/lib/exploration/journey/mappings";
 import {
   encodeJourney,
-  journeyRowsDigest,
   journeyNewsDigest,
+  journeyRowsDigest,
 } from "~/lib/exploration/journey/recipe";
-import { isNative } from "~/lib/exploration/journey/mappings";
-import { createPersonal } from "~/lib/exploration/personal";
 import type { TransferContext } from "~/lib/exploration/journey/transfer";
+import { createPersonal } from "~/lib/exploration/personal";
 import type { JourneyEntry } from "./JourneyEntryContext";
+import { chartSeriesView } from "./journeySeriesData";
 import type { JourneyWorkspace } from "./JourneyWorkspace";
 
-export async function savedWorkspace(entry: JourneyEntry, workspace: JourneyWorkspace) {
+export async function savedWorkspace(
+  entry: JourneyEntry,
+  workspace: JourneyWorkspace,
+) {
   const tree = workspace.readTree();
   const holdings = new Map<string, string>();
   const digests = new Map<string, string>();
@@ -41,11 +46,26 @@ export async function savedWorkspace(entry: JourneyEntry, workspace: JourneyWork
         throw Error("Open each step to verify its observations before saving.");
       return current;
     });
-    digests.set(step.id, await journeyRowsDigest(rows));
+    const chart =
+      step.destination === "chart-editor" && page?.view
+        ? chartSeriesView(
+            page.view,
+            page.parentReceipt?.view,
+            step.snapshot.axes.y,
+          )
+        : undefined;
+    digests.set(
+      step.id,
+      await journeyRowsDigest(
+        chart && chart !== page?.view ? chart.rows : rows,
+      ),
+    );
   }
   const result = encodeJourney(tree, { ...entry, digests, holdings });
   if (!result.ok)
-    throw Error("The investigation exceeds 16 KiB or contains unsupported settings.");
+    throw Error(
+      "The investigation exceeds 16 KiB or contains unsupported settings.",
+    );
   return result.value;
 }
 
@@ -71,7 +91,10 @@ export function JourneySave({
   }, []);
   async function save() {
     if (busy.current || !scope.current) return;
-    const signal = AbortSignal.any([entry.frame.research.signal, scope.current.signal]);
+    const signal = AbortSignal.any([
+      entry.frame.research.signal,
+      scope.current.signal,
+    ]);
     busy.current = true;
     wait(true);
     report("");
@@ -104,7 +127,9 @@ export function JourneySave({
           );
         })
       )
-        throw Error("Permission changed. This investigation could not be saved.");
+        throw Error(
+          "Permission changed. This investigation could not be saved.",
+        );
       const identity = JSON.stringify(recipe);
       if (pending.current?.identity !== identity)
         pending.current = {
@@ -112,7 +137,11 @@ export function JourneySave({
           id: crypto.randomUUID(),
           widgetId: crypto.randomUUID(),
         };
-      const result = await createPersonal({ ...pending.current, signal, recipe });
+      const result = await createPersonal({
+        ...pending.current,
+        signal,
+        recipe,
+      });
       signal.throwIfAborted();
       saved(result);
       pending.current = undefined;
@@ -130,9 +159,9 @@ export function JourneySave({
   }
   return (
     <>
-      <button disabled={saving} onClick={save}>
+      <Button size="xs" variant="secondary" disabled={saving} onClick={save}>
         Save personal investigation
-      </button>
+      </Button>
       {message && <span role="alert">{message}</span>}
       {id && (
         <span role="status">

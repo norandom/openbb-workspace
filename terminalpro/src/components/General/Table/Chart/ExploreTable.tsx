@@ -201,7 +201,7 @@ function ExplorePanes({
   const journey = useJourneyWorkspace();
   const initialKeys = useRef(journey?.step.snapshot.selectedKeys);
   const inheritedMark =
-    journey?.page?.markSelected ?? journey?.step.selection.origin === "mark";
+    (journey?.page ?? journey?.rootEditor.current)?.markSelected ?? journey?.step.selection.origin === "mark";
   const links = useExploreLinks(selection, inheritedMark);
   const { gridRef, gridState, updateAgGrid } = useAgGridContext();
   useLayoutEffect(() => {

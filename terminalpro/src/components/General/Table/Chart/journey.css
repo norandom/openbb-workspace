@@ -1,63 +1,111 @@
 .qopenbb-journey {
-  position: fixed;
-  inset: 0 0 0 auto;
-  margin: 0;
-  width: min(34rem, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
+  box-sizing: border-box;
+  width: min(80rem, 100vw);
+  max-width: 100%;
   max-height: 100dvh;
-  padding: 1rem;
   overflow: auto;
-  background: var(--color-surface-card, Canvas);
-  color: var(--color-ds-text-heading, CanvasText);
-  border-inline-start: 1px solid currentColor;
+  padding: clamp(0.65rem, 1.4vw, 1.25rem);
+  background: var(--surface-card, Canvas);
+  color: var(--text-heading, CanvasText);
   font-variant-numeric: tabular-nums;
 }
-.qopenbb-journey::backdrop {
-  background: rgb(0 0 0 / 25%);
+.qopenbb-journey-workarea {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  overscroll-behavior: contain;
 }
-.qopenbb-journey header,
-.qopenbb-journey dl > div {
+#workarea:has(> .qopenbb-journey-workarea) {
+  position: relative;
+  overflow: hidden;
+}
+.qopenbb-journey > nav,
+.qopenbb-journey > nav ol,
+.qopenbb-journey-heading,
+.qopenbb-journey-actions,
+.qopenbb-journey-branches {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.65rem;
+}
+.qopenbb-journey > nav {
+  padding-block-end: 0.5rem;
+  border-bottom: 1px solid var(--general-border-primary, GrayText);
+}
+.qopenbb-journey > nav ol {
+  margin-inline: 0.3rem auto;
+  list-style: none;
+}
+.qopenbb-journey > nav li + li::before {
+  content: "›";
+  margin-inline-end: 0.55rem;
+}
+.qopenbb-journey > nav li button {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.qopenbb-journey > nav li button:disabled {
+  text-decoration: none;
+}
+.qopenbb-journey-heading {
+  padding-block: 0.7rem;
   gap: 0.75rem;
 }
-.qopenbb-journey h2,
-.qopenbb-journey h3 {
+.qopenbb-journey-heading h2 {
+  font-size: 1.1rem;
   font-weight: 650;
 }
-.qopenbb-journey p,
-.qopenbb-journey dl,
-.qopenbb-journey li {
-  margin-block: 0.5rem;
+.qopenbb-journey-actions {
+  margin-inline-start: auto;
 }
-.qopenbb-journey label {
-  display: grid;
-  gap: 0.25rem;
-  margin-block: 0.5rem;
+.qopenbb-journey-branches select,
+.qopenbb-journey-content fieldset:has(input[type="date"]) input {
+  border: 1px solid var(--general-border-primary, GrayText);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
 }
-.qopenbb-journey button,
-.qopenbb-journey input,
-.qopenbb-journey select {
-  border: 1px solid currentColor;
-  padding: 0.3rem 0.6rem;
-  margin-inline-end: 0.35rem;
-}
-.qopenbb-journey button:disabled {
-  opacity: 0.6;
+.qopenbb-journey > nav > button:disabled {
+  opacity: 0.55;
 }
 .qopenbb-journey :focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
-.qopenbb-journey dd {
-  text-align: end;
-  overflow-wrap: anywhere;
+.qopenbb-journey-content fieldset:has(input[type="date"]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block-end: 0.5rem;
 }
-.qopenbb-journey:has(.qopenbb-explore) {
-  width: min(76rem, 100vw);
+.qopenbb-journey-content fieldset:has(input[type="date"]) label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
 }
 .qopenbb-journey .qopenbb-explore-panes {
-  min-height: min(46rem, 80dvh);
+  min-height: min(40rem, 70dvh);
+}
+
+.qopenbb-journey .qopenbb-explore {
+  --explore-bg: var(--surface-card);
+  --explore-panel: var(--surface-card);
+  --explore-heading: var(--surface-page);
+  --explore-rule: var(--general-border-primary);
+  --explore-text: var(--text-heading);
+  --explore-amber: var(--text-heading);
+  --explore-cyan: var(--tab-action-active);
+  font-family: inherit;
+}
+
+.qopenbb-journey-launcher {
+  position: absolute;
+  inset-block-end: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 20;
 }

@@ -71,6 +71,7 @@ export function useJourneyState(entry: JourneyEntry | SavedTree) {
     "version" in entry ? restoredTree(entry) : openingTree(entry),
   );
   const pages = useRef(new Map<string, JourneyPage>()).current;
+  const rootEditor = useRef<Pick<JourneyPage, "inspection" | "markSelected">>({});
   const capture = useRef<() => Partial<Snapshot>>();
   const location = useRef<() => Partial<Snapshot>>();
   const step = activeStep(tree);
@@ -151,6 +152,7 @@ export function useJourneyState(entry: JourneyEntry | SavedTree) {
     step,
     pages,
     page,
+    rootEditor,
     capture,
     location,
     navigate,

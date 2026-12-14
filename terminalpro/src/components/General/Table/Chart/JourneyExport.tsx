@@ -12,7 +12,11 @@ export function JourneyExport({
   readContext,
   view,
   children,
-}: JourneyDestinationProps & { view: SelectionView; children: ReactNode }) {
+}: Pick<JourneyDestinationProps, "entry" | "readContext"> & {
+  plan: Pick<JourneyDestinationProps["plan"], "accessRevision" | "destination">;
+  view: SelectionView;
+  children: ReactNode;
+}) {
   const { step, page } = useJourneyWorkspace()!;
   const { selection, research, exportPlotted } = entry.frame;
   const signal = research.signal;

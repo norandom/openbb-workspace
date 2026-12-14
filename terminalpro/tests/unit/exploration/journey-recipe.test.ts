@@ -8,7 +8,7 @@ import {
   journeyNewsDigest,
   journeyRowsDigest,
 } from "~/lib/exploration/journey/recipe";
-import type { Snapshot, ObservationRef } from "~/lib/exploration/journey/types";
+import type { ObservationRef, Snapshot } from "~/lib/exploration/journey/types";
 import { mark } from "../../../../../../verification/market-monitor/tests/journey-contracts/examples";
 
 const period = mark.period;
@@ -51,7 +51,10 @@ const selection = {
   stamp,
   rows: [row],
   inputs: { ...mark.inputs, basis: row.basis },
-  subject: { ...mark.subject, listingId: JSON.stringify(["fmp", "NASDAQ", "MSFT"]) },
+  subject: {
+    ...mark.subject,
+    listingId: JSON.stringify(["fmp", "NASDAQ", "MSFT"]),
+  },
 };
 const axis = seriesKey(row);
 const snapshot = {
@@ -59,7 +62,10 @@ const snapshot = {
   axes: { x: "period", y: [axis] },
   window: period,
   filters: [
-    { column: axis, model: { filterType: "number", type: "greaterThan", filter: 3 } },
+    {
+      column: axis,
+      model: { filterType: "number", type: "greaterThan", filter: 3 },
+    },
   ],
   comparison: null,
   scroll: { top: 3.25, left: 7 },
@@ -105,6 +111,28 @@ function saved() {
   if (!result.ok) throw Error(result.reason);
   return result.value;
 }
+
+it("restores a selected second series only on the same underlying statement row and saved axis", () => {
+  const copy = saved();
+  const child = copy.steps[1];
+  const field = "gross_profit";
+  const secondary = seriesKey({ ...row, field });
+  const point = [row.dataset, row.instrument, field, period.end, 0];
+  function withSelection(axis: string, key: unknown[]) {
+    const snapshot = {
+      ...child.snapshot,
+      axes: { x: "period", y: [axis] },
+      selectedKeys: [JSON.stringify(key)],
+    };
+    return decodeJourney({
+      ...copy,
+      steps: [copy.steps[0], { ...child, snapshot }],
+    });
+  }
+  expect(withSelection(secondary, point).ok).toBe(true);
+  expect(withSelection(axis, point).ok).toBe(false);
+  expect(withSelection(secondary, [...point.slice(0, 4), 1]).ok).toBe(false);
+});
 
 it("round-trips the linked tree, native row keys, editor columns, filters and grid focus", () => {
   const copy = saved();
@@ -156,7 +184,9 @@ it("rejects extra fields, raw and malformed selectors, credentials, URLs and ove
   ])
     expect(decodeJourney({ ...copy, steps: [invalid, b] }).ok).toBe(false);
   expect(decodeJourney({ ...copy, steps: Array(100).fill(b) }).ok).toBe(false);
-  expect(encodeJourney(tree, { ...context, digests: new Map() }).ok).toBe(false);
+  expect(encodeJourney(tree, { ...context, digests: new Map() }).ok).toBe(
+    false,
+  );
 });
 
 it("checks observation values even when source revisions and row keys match", async () => {
@@ -172,9 +202,13 @@ it("measures the exact UTF-8 bytes and rejects an overrun of one byte", () => {
   const last = copy.steps[1];
   const keys = [...last.selectionKeys];
   function current() {
-    return { ...copy, steps: [copy.steps[0], { ...last, selectionKeys: keys }] };
+    return {
+      ...copy,
+      steps: [copy.steps[0], { ...last, selectionKeys: keys }],
+    };
   }
-  const bytes = () => new TextEncoder().encode(JSON.stringify(current())).length;
+  const bytes = () =>
+    new TextEncoder().encode(JSON.stringify(current())).length;
   while (16384 - bytes() > 125) keys.push(`k${keys.length}`.padEnd(120, "k"));
   const remaining = 16384 - bytes();
   keys.push("v".repeat(remaining - 3));
@@ -184,7 +218,10 @@ it("measures the exact UTF-8 bytes and rejects an overrun of one byte", () => {
     ...current(),
     steps: current().steps.map((s, i) =>
       i
-        ? { ...s, inputs: { ...s.inputs, basis: s.inputs.basis!.replace("a", "á") } }
+        ? {
+            ...s,
+            inputs: { ...s.inputs, basis: s.inputs.basis!.replace("a", "á") },
+          }
         : s,
     ),
   };
@@ -224,7 +261,9 @@ it("persists stable monitor mark coordinates and excludes the request's generati
       "native",
     ]),
   });
-  expect(JSON.stringify(result.value)).not.toContain("ephemeral-evaluation-handle");
+  expect(JSON.stringify(result.value)).not.toContain(
+    "ephemeral-evaluation-handle",
+  );
   const invalid = {
     ...result.value.steps[0],
     snapshot: { ...snapshot, focus: { kind: "mark", key: raw } },
@@ -244,7 +283,10 @@ it("verifies the document page and ignores the new request generation", async ()
   };
   const digest = await journeyNewsDigest({ clipped: false, items: [item] });
   expect(
-    await journeyNewsDigest({ clipped: false, items: [{ ...item, generation: 18 }] }),
+    await journeyNewsDigest({
+      clipped: false,
+      items: [{ ...item, generation: 18 }],
+    }),
   ).toBe(digest);
   expect(
     await journeyNewsDigest({
@@ -256,12 +298,15 @@ it("verifies the document page and ignores the new request generation", async ()
 
 it("rejects a root locator that resolves another subject and hides transient focus text", () => {
   const copy = saved();
-  expect(decodeJourney({ ...copy, source: { ...source, symbol: "IBM" } }).ok).toBe(
-    false,
-  );
+  expect(
+    decodeJourney({ ...copy, source: { ...source, symbol: "IBM" } }).ok,
+  ).toBe(false);
   const single = createHistory({
     ...opening,
-    snapshot: { ...snapshot, focus: { kind: "control", key: "Private headline text" } },
+    snapshot: {
+      ...snapshot,
+      focus: { kind: "control", key: "Private headline text" },
+    },
   });
   const result = encodeJourney(single, context);
   if (!result.ok) throw Error(result.reason);
@@ -308,7 +353,9 @@ it.each([
       },
     }),
   };
-  expect(decodeJourney({ ...copy, steps: [conflicting, child] }).ok).toBe(false);
+  expect(decodeJourney({ ...copy, steps: [conflicting, child] }).ok).toBe(
+    false,
+  );
 });
 
 it("preserves a FRED series origin and its separately acquired FMP proxy branch", () => {
@@ -390,76 +437,92 @@ it.each([
   ["NASDAQ", "fmp:MSFT:NASDAQ", true],
   ["NASDAQ", "fmp:symbol:IBM:exchange:NASDAQ", false],
   ["NASDAQ", "fmp:symbol:MSFT:exchange:NYSE", false],
-])("checks FMP discovery's exchange-qualified identity %s %s", (venue, listingId, valid) => {
-  const copy = saved();
-  const [a, b] = copy.steps;
-  const subject = { ...a.subject, venue, listingId };
-  expect(decodeJourney({ ...copy, steps: [{ ...a, subject }, b] }).ok).toBe(valid);
-});
-
-it.each([
-  "native",
-  "fred",
-])("checks each %s date against selection and stamp windows, allowing sparse observations", (kind) => {
-  const copy = saved();
-  const [basis] = copy.steps;
-  const dates = { start: "2025-01-02", end: "2025-01-09" };
-  const source =
-    kind === "fred"
-      ? {
-          widget: "economy_fred_series_fred_obb",
-          symbol: "DFII10",
-          ...dates,
-          cutoff: dates.end,
-        }
-      : { ...copy.source, ...dates };
-  function replay(days: string[], period = dates, coverage = dates) {
-    const selectionKeys = days.map((d, i) =>
-      kind === "fred"
-        ? `fred:DFII10:${d}:${i}`
-        : JSON.stringify([row.dataset, row.instrument, row.field, d, i]),
+])(
+  "checks FMP discovery's exchange-qualified identity %s %s",
+  (venue, listingId, valid) => {
+    const copy = saved();
+    const [a, b] = copy.steps;
+    const subject = { ...a.subject, venue, listingId };
+    expect(decodeJourney({ ...copy, steps: [{ ...a, subject }, b] }).ok).toBe(
+      valid,
     );
-    const step = {
-      ...basis,
-      period,
-      selectionKeys,
-      destination: source.widget,
-      preferredChildId: null,
-      stamp: { ...basis.stamp, coverage },
-      snapshot: { ...basis.snapshot, selectedKeys: selectionKeys },
-      ...(kind === "fred" && {
-        field: "DFII10",
-        subject: {
-          kind: "series",
-          institution: "Board",
-          dataset: "FRED",
-          seriesKey: "DFII10",
-        },
-        stamp: {
-          ...basis.stamp,
-          coverage,
-          source: "fred",
-          dataset: "economy.fred_series",
-        },
-      }),
-    };
-    return decodeJourney({ ...copy, source, activeId: basis.id, steps: [step] }).ok;
-  }
-  expect(replay([dates.start, dates.end])).toBe(true);
-  expect(replay(["1990-06-30"])).toBe(false);
-  expect(replay(["2025-01-07"], dates, { ...dates, end: "2025-01-06" })).toBe(false);
-  expect(replay(["2025-01-07"], { ...dates, start: "2025-01-08" })).toBe(false);
-  expect(
-    replay(
-      ["2025-02-30"],
-      { ...dates, end: "2025-03-01" },
-      { ...dates, end: "2025-03-01" },
-    ),
-  ).toBe(false);
-});
+  },
+);
+
+it.each(["native", "fred"])(
+  "checks each %s date against selection and stamp windows, allowing sparse observations",
+  (kind) => {
+    const copy = saved();
+    const [basis] = copy.steps;
+    const dates = { start: "2025-01-02", end: "2025-01-09" };
+    const source =
+      kind === "fred"
+        ? {
+            widget: "economy_fred_series_fred_obb",
+            symbol: "DFII10",
+            ...dates,
+            cutoff: dates.end,
+          }
+        : { ...copy.source, ...dates };
+    function replay(days: string[], period = dates, coverage = dates) {
+      const selectionKeys = days.map((d, i) =>
+        kind === "fred"
+          ? `fred:DFII10:${d}:${i}`
+          : JSON.stringify([row.dataset, row.instrument, row.field, d, i]),
+      );
+      const step = {
+        ...basis,
+        period,
+        selectionKeys,
+        destination: source.widget,
+        preferredChildId: null,
+        stamp: { ...basis.stamp, coverage },
+        snapshot: { ...basis.snapshot, selectedKeys: selectionKeys },
+        ...(kind === "fred" && {
+          field: "DFII10",
+          subject: {
+            kind: "series",
+            institution: "Board",
+            dataset: "FRED",
+            seriesKey: "DFII10",
+          },
+          stamp: {
+            ...basis.stamp,
+            coverage,
+            source: "fred",
+            dataset: "economy.fred_series",
+          },
+        }),
+      };
+      return decodeJourney({
+        ...copy,
+        source,
+        activeId: basis.id,
+        steps: [step],
+      }).ok;
+    }
+    expect(replay([dates.start, dates.end])).toBe(true);
+    expect(replay(["1990-06-30"])).toBe(false);
+    expect(replay(["2025-01-07"], dates, { ...dates, end: "2025-01-06" })).toBe(
+      false,
+    );
+    expect(replay(["2025-01-07"], { ...dates, start: "2025-01-08" })).toBe(
+      false,
+    );
+    expect(
+      replay(
+        ["2025-02-30"],
+        { ...dates, end: "2025-03-01" },
+        { ...dates, end: "2025-03-01" },
+      ),
+    ).toBe(false);
+  },
+);
 
 it("reads the private widget through the versioned reader, rejecting malformed v2 data", async () => {
-  const { readPersonalRecipe } = await import("~/lib/exploration/personalRecipe");
+  const { readPersonalRecipe } = await import(
+    "~/lib/exploration/personalRecipe"
+  );
   expect(readPersonalRecipe(saved())).toEqual(saved());
   expect(() => readPersonalRecipe({ ...saved(), rows: [] })).toThrow();
 });
@@ -485,8 +548,12 @@ it("ties a historical holding step to the parent observation stamp and selected 
 });
 
 it("reopens a historical holding after verifying the parent without requesting historical native values", async () => {
-  const source = await import("~/components/General/Table/Chart/journeyReplayEvidence");
-  const access = await import("~/components/General/Table/Chart/journeyReplayAccess");
+  const source = await import(
+    "~/components/General/Table/Chart/journeyReplayEvidence"
+  );
+  const access = await import(
+    "~/components/General/Table/Chart/journeyReplayAccess"
+  );
   const copy = saved();
   const [income, chart] = copy.steps;
   const holding = {
@@ -503,7 +570,9 @@ it("reopens a historical holding after verifying the parent without requesting h
   });
   const grant = vi.spyOn(access, "replayAccess").mockReturnValue({
     context: {
-      catalog: [{ id: holding.destination, revision: "valid", available: true }],
+      catalog: [
+        { id: holding.destination, revision: "valid", available: true },
+      ],
     },
   } as never);
   try {
@@ -522,15 +591,19 @@ it("reopens a historical holding after verifying the parent without requesting h
 });
 
 it("accepts the exact reviewed receipt when the provider timestamps each request", async () => {
-  const source = await import("~/components/General/Table/Chart/journeyReplayEvidence");
+  const source = await import(
+    "~/components/General/Table/Chart/journeyReplayEvidence"
+  );
   const copy = saved();
   const root = copy.steps[0];
   const receipts = new Map();
   let requests = 0;
-  const read = vi.spyOn(source, "sourceEvidence").mockImplementation(async () => ({
-    digest: "b".repeat(64),
-    revision: String(++requests),
-  }));
+  const read = vi
+    .spyOn(source, "sourceEvidence")
+    .mockImplementation(async () => ({
+      digest: "b".repeat(64),
+      revision: String(++requests),
+    }));
   try {
     const first = await acquireReplay(
       copy,
@@ -576,7 +649,11 @@ it("saves a cutoff-bearing local editor as selected observations", async () => {
       pages: new Map([
         [
           "chart",
-          { view, plan: { inputs: { cutoff: period.end } }, separateCurrent: false },
+          {
+            view,
+            plan: { inputs: { cutoff: period.end } },
+            separateCurrent: false,
+          },
         ],
       ]),
     } as never,
@@ -591,16 +668,23 @@ it("checks origin ownership against the current dashboard before reading the wid
   );
   const { useAppStore } = await import("~/lib/state/app");
   const { useAuthStore } = await import("~/lib/state/auth");
-  const { useBackendConnectorStore } = await import("~/lib/state/backendConnector");
+  const { useBackendConnectorStore } = await import(
+    "~/lib/state/backendConnector"
+  );
   const api = await import("~/api/dashboard.api");
   const recipe = saved();
   const data = {
-    widgets: [{ id: origin.widget, widgetId: source.widget, sourceId: "backend" }],
+    widgets: [
+      { id: origin.widget, widgetId: source.widget, sourceId: "backend" },
+    ],
   };
   useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
   useBackendConnectorStore.setState({
     apiSources: [
-      { id: "backend", widgets: { [source.widget]: { widgetId: source.widget } } },
+      {
+        id: "backend",
+        widgets: { [source.widget]: { widgetId: source.widget } },
+      },
     ] as never,
   });
   useAppStore.setState({ items: { [origin.dashboard]: { data } } as never });
@@ -667,7 +751,9 @@ it("withholds a FRED origin whose current declaration no longer has the verified
   const { sourceEvidence } = await import(
     "~/components/General/Table/Chart/journeyReplayEvidence"
   );
-  const access = await import("~/components/General/Table/Chart/journeyReplayAccess");
+  const access = await import(
+    "~/components/General/Table/Chart/journeyReplayAccess"
+  );
   const reader = await import("~/components/General/Table/fredExploration");
   const id = "economy_fred_series_fred_obb";
   const recipe = saved();
@@ -688,13 +774,15 @@ it("withholds a FRED origin whose current declaration no longer has the verified
   const grant = vi.spyOn(access, "replayAccess").mockReturnValue({
     source: { id: "backend", url: window.location.origin + "/data" },
     originAvailable: true,
-    context: { catalog: [{ id, available: true, revision: "", parameters: [] }] },
+    context: {
+      catalog: [{ id, available: true, revision: "", parameters: [] }],
+    },
   } as never);
   const fetcher = vi.spyOn(reader, "acquire");
   try {
-    await expect(sourceEvidence(data, step, new AbortController())).rejects.toThrow(
-      "unavailable",
-    );
+    await expect(
+      sourceEvidence(data, step, new AbortController()),
+    ).rejects.toThrow("unavailable");
     expect(fetcher).not.toHaveBeenCalled();
   } finally {
     fresh.mockRestore();

@@ -1,3 +1,5 @@
+import isEqual from "lodash.isequal";
+import { Button } from "~/components/ds/atoms/Button";
 import { useAdmission } from "./JourneyAdmission";
 import { JourneySave } from "./JourneySave";
 import {
@@ -8,23 +10,25 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
 import { isNative } from "~/lib/exploration/journey/mappings";
 import { createTransfer } from "~/lib/exploration/journey/transfer";
-import type { Step } from "~/lib/exploration/journey/types";
+import { useJourneySeries } from "./journeySeries";
+import { JourneyHeading, journeyTitle, subjectLabel } from "./JourneyHeading";
 import "./journey.css";
 import { MonitorFollowContext } from "./MonitorFollowContext";
 import { JourneyBranchContext, type BranchSource } from "./JourneyBranch";
 import type { JourneyEntry } from "./JourneyEntryContext";
 import type { JourneyDestinationProps } from "./JourneyHost";
 import { useJourneyLibrary } from "./JourneyLibrary";
-import { JourneyLocal } from "./JourneyLocal";
+import { JourneyExport } from "./JourneyExport";
+import { JourneyLocal, LocalContent } from "./JourneyLocal";
 import { JourneyMenu } from "./JourneyMenu";
 import { JourneyNavigation, useJourneyLocation } from "./JourneyNavigation";
-import { displayValue } from "./JourneyPreview";
 import { JourneyWorkspaceContext, useJourneyState } from "./JourneyWorkspace";
 import { useExploreAccess } from "./useExploreAccess";
 
@@ -69,6 +73,18 @@ function AuthorizedSession(props: Props & { independent: JourneyEntry }) {
   return <Companion {...props} readContext={readContext} />;
 }
 
+function useOpeningAvailable(entry: JourneyEntry, root: boolean) {
+  const signal = entry.frame.research.signal;
+  const aborted = useSyncExternalStore(
+    (listener) => {
+      signal.addEventListener("abort", listener);
+      return () => signal.removeEventListener("abort", listener);
+    },
+    () => signal.aborted,
+  );
+  return !root || (!aborted && isEqual(entry.selection, entry.readOpening()));
+}
+
 type CompanionProps = Props &
   Pick<JourneyDestinationProps, "readContext"> & { independent: JourneyEntry };
 function Companion(props: CompanionProps) {
@@ -92,6 +108,7 @@ function Companion(props: CompanionProps) {
   };
   const admission = useAdmission(props, workspace, source, () => choose(undefined));
   const root = step.id === tree.rootId;
+  const available = useOpeningAvailable(entry, root);
   useLayoutEffect(() => {
     if (following || !root || tree.steps.size > 1) return;
     const signal = entry.frame.research.signal;
@@ -103,25 +120,20 @@ function Companion(props: CompanionProps) {
     return () => signal.removeEventListener("abort", close);
   }, [following, root, tree.steps.size, entry, close]);
   function finish() {
-    panel.current?.close();
-    close();
+    flushSync(close);
     entry.restore();
   }
-  function title(s: Step) {
-    if (s.id === tree.rootId) return "Source selection";
-    const plan = workspace.pages.get(s.id)?.plan;
-    const label =
-      readContext().catalog.find((d) => d.id === s.destination)?.title ??
-      (plan &&
-        transfer.discover(plan.source).find((c) => c.destination === s.destination)
-          ?.title) ??
-      s.destination;
-    const subject =
-      s.selection.subject.kind === "listing"
-        ? s.selection.subject.symbol
-        : s.selection.subject.seriesKey;
-    const suffix = workspace.pages.get(s.id)?.separateCurrent ? " · Current data" : "";
-    return label + " · " + subject + " · " + s.selection.field + suffix;
+  const title = journeyTitle(entry, readContext().catalog, workspace);
+  const series = useJourneySeries(workspace, readContext, dismissMenu);
+  const menuOpener = useRef<HTMLElement>();
+  function dismissMenu() {
+    choose(undefined);
+    requestAnimationFrame(() => {
+      const opener = menuOpener.current?.isConnected
+        ? menuOpener.current
+        : panel.current?.querySelector<HTMLElement>("[data-journey-add]");
+      opener?.focus({ preventScroll: true });
+    });
   }
   function park() {
     if (page) page.revisit = true;
@@ -131,21 +143,29 @@ function Companion(props: CompanionProps) {
   function companionArea(editor: ReactNode) {
     return (
       <>
-        {following && monitor?.target && createPortal(
-          <Suspense fallback={<p role="status">Opening companions…</p>}>
-            <JourneyFollow readContext={readContext} />
-          </Suspense>,
-          monitor.target,
-        )}
+        {following &&
+          monitor?.target &&
+          createPortal(
+            <Suspense fallback={<p role="status">Opening companions…</p>}>
+              <JourneyFollow readContext={readContext} />
+            </Suspense>,
+            monitor.target,
+          )}
         {createPortal(editor, document.getElementById("workarea") ?? document.body)}
       </>
     );
   }
   if (minimized)
     return companionArea(
-      <button ref={launcher} onClick={() => minimize(false)}>
+      <Button
+        size="xs"
+        variant="secondary"
+        className="qopenbb-journey-launcher"
+        ref={launcher}
+        onClick={() => minimize(false)}
+      >
         Reopen investigation
-      </button>,
+      </Button>,
     );
   const destination = page && {
     entry: independent,
@@ -156,11 +176,12 @@ function Companion(props: CompanionProps) {
   return companionArea(
     <dialog
       ref={panel}
-      className="qopenbb-journey"
+      open
+      className="qopenbb-journey qopenbb-journey-workarea"
       aria-label="Temporary investigation"
       onCancel={(e) => {
         e.preventDefault();
-        if (menu) choose(undefined);
+        if (menu) dismissMenu();
         else finish();
       }}
       onKeyDown={(e) => {
@@ -173,7 +194,7 @@ function Companion(props: CompanionProps) {
           )
         ) {
           e.preventDefault();
-          if (menu) choose(undefined);
+          if (menu) dismissMenu();
           else finish();
         }
       }}
@@ -184,55 +205,71 @@ function Companion(props: CompanionProps) {
       <JourneyWorkspaceContext.Provider value={workspace}>
         <JourneyBranchContext.Provider
           value={(current) => {
+            menuOpener.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : undefined;
             workspace.park();
             choose(current);
           }}
         >
-          <header>
-            <h2 tabIndex={-1}>{root ? "Related analyses" : title(step)}</h2>
-            <JourneySave entry={independent} workspace={workspace} readContext={readContext} />
-            <button onClick={park}>Minimize</button>
+          <JourneyNavigation
+            workspace={workspace}
+            title={title}
+            subject={subjectLabel(entry.selection.subject)}
+            change={() => choose(undefined)}
+          />
+          <JourneyHeading step={step} period={step.selection.period}>
+            <JourneySave
+              entry={independent}
+              workspace={workspace}
+              readContext={readContext}
+            />
+            <Button size="xs" variant="secondary" onClick={park}>
+              Minimize
+            </Button>
             {monitor && entry.selection.subject.kind === "listing" && (
-              <button
+              <Button
+                size="xs"
+                variant="secondary"
                 onClick={() => {
                   showFollow(true);
                   park();
                 }}
               >
                 Monitor companions
-              </button>
+              </Button>
             )}
-            <button onClick={finish}>Return to source</button>
-          </header>
-          <JourneyNavigation
-            workspace={workspace}
-            title={title}
-            change={() => choose(undefined)}
-          />
-          <p>
-            {displayValue(step.selection.subject)} · {step.selection.field} ·{" "}
-            {displayValue(step.selection.period)}
-          </p>
-          <p>
-            {step.stamp.source} · {step.stamp.dataset} · {step.stamp.revision}
-          </p>
-          {root || menu ? (
-            <fieldset disabled={admission.waiting}>
-              <JourneyMenu
-                key={step.id}
-                initial={menu?.choice}
-                source={source.selection}
-                transfer={transfer}
-                catalog={readContext().catalog}
-                confirm={admission.confirm}
-                cancel={menu ? () => choose(undefined) : finish}
-              />
-            </fieldset>
-          ) : (
-            destination && (
-              <OverlayContainerContext.Provider value={panel.current ?? undefined}>
-                <Suspense fallback={<p role="status">Opening widget…</p>}>
-                  {isNative(destination.plan.destination) ? (
+            <Button size="xs" variant="secondary" onClick={finish}>
+              Return to source
+            </Button>
+          </JourneyHeading>
+          <div hidden={!!menu} className="qopenbb-journey-content">
+            <OverlayContainerContext.Provider value={panel.current ?? undefined}>
+              <Suspense fallback={<p role="status">Opening widget…</p>}>
+                {!available ? (
+                  <p role="alert">
+                    The source selection changed. Return to the source to explore its
+                    current edition.
+                  </p>
+                ) : root ? (
+                  <JourneyExport
+                    entry={independent}
+                    readContext={readContext}
+                    plan={{
+                      destination: "chart-editor",
+                      accessRevision: readContext().accessRevision,
+                    }}
+                    view={entry.frame.selection}
+                  >
+                    <LocalContent
+                      plan={{ destination: "chart-editor" }}
+                      view={entry.frame.selection}
+                    />
+                  </JourneyExport>
+                ) : (
+                  destination &&
+                  (isNative(destination.plan.destination) ? (
                     props.renderDestination ? (
                       props.renderDestination(destination)
                     ) : (
@@ -240,10 +277,26 @@ function Companion(props: CompanionProps) {
                     )
                   ) : (
                     <JourneyLocal key={step.id} {...destination} />
-                  )}
-                </Suspense>
-              </OverlayContainerContext.Provider>
-            )
+                  ))
+                )}
+              </Suspense>
+            </OverlayContainerContext.Provider>
+          </div>
+          {menu && (
+            <fieldset disabled={admission.waiting}>
+              <JourneyMenu
+                key={step.id}
+                initial={menu.choice}
+                source={source.selection}
+                transfer={transfer}
+                catalog={readContext().catalog}
+                confirm={admission.confirm}
+                cancel={dismissMenu}
+                seriesOnly={menu.seriesOnly}
+                series={series.choices}
+                onSeries={series.add}
+              />
+            </fieldset>
           )}
           {admission.waiting && <p role="status">Checking access…</p>}
           {admission.message && <p role="alert">{admission.message}</p>}

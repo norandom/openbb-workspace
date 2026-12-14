@@ -1,4 +1,11 @@
-import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Window } from "~/lib/exploration/journey/types";
 import {
   reviseSelection,
@@ -11,6 +18,7 @@ import { branchSource, useJourneyBranch } from "./JourneyBranch";
 import { JourneyEditorContext } from "./JourneyEditor";
 import { BranchRowExport, JourneyExport } from "./JourneyExport";
 import type { JourneyDestinationProps } from "./JourneyHost";
+import { chartSeriesView } from "./journeySeriesData";
 import { useJourneyWorkspace } from "./JourneyWorkspace";
 const Editor = lazy(() =>
   import("./ExploreTable").then((m) => ({ default: m.ExploreTable })),
@@ -67,23 +75,33 @@ export function LocalContent({
   const workspace = useJourneyWorkspace()!;
   const next = useJourneyBranch();
   const { step, page } = workspace;
+  const receipt = page?.parentReceipt?.view;
+  const chartView = useMemo(
+    () =>
+      plan.destination === "chart-editor"
+        ? chartSeriesView(view, receipt, step.snapshot.axes.y)
+        : view,
+    [plan.destination, view, receipt, step.snapshot.axes.y],
+  );
   const window = step.snapshot.window;
   const local = plan.destination;
   const rows = useMemo(
     () =>
-      view.rows.filter(
+      chartView.rows.filter(
         (r) =>
           (!window.start || r.ref.period >= window.start) &&
           (!window.end || r.ref.period <= window.end),
       ),
-    [view, window.start, window.end],
+    [chartView, window.start, window.end],
   );
   const select = (subset: readonly SourceRow[]) => {
     const inspected = view.inspector;
     const completeMark =
       step.selection.origin === "mark" &&
       inspected?.rows.length === subset.length &&
-      inspected.rows.every((row, index) => row.ref.rowId === subset[index].ref.rowId);
+      inspected.rows.every(
+        (row, index) => row.ref.rowId === subset[index].ref.rowId,
+      );
     const source = branchSource(
       step.selection.subject,
       { ...step.selection.inputs, window },
@@ -95,7 +113,7 @@ export function LocalContent({
     return (
       source && (
         <>
-          {next && <button onClick={() => next(source)}>Explore selected observations</button>}
+          {next && <button onClick={() => next(source)}>Add data</button>}
           <BranchRowExport view={source.view} />
         </>
       )
@@ -121,7 +139,7 @@ export function LocalContent({
             </label>
           ))}
         </fieldset>
-        <JourneyEditor view={view} rows={rows} window={window} />
+        <JourneyEditor view={chartView} rows={rows} window={window} />
       </>
     );
   if (local === "research-chart" || local === "dated-evidence")
@@ -149,7 +167,7 @@ function JourneyEditor({
   window: Window;
 }) {
   const workspace = useJourneyWorkspace()!;
-  const saved = workspace.page?.inspection;
+  const saved = (workspace.page ?? workspace.rootEditor.current).inspection;
   const inspection = saved === undefined ? view.inspector : saved;
   const scoped = useMemo(
     () =>
@@ -172,7 +190,10 @@ function JourneyEditor({
     });
   const source = {
     selection: workspace.step.selection,
-    view: restored?.status === "ready" ? { ...scoped, inspector: restored } : scoped,
+    view:
+      restored?.status === "ready"
+        ? { ...scoped, inspector: restored }
+        : scoped,
   };
   return (
     <JourneyEditorContext.Provider value={{ window, source }}>
@@ -247,5 +268,7 @@ export function JourneyLocal(props: JourneyDestinationProps) {
       </Checked>
     );
   } else content = <OpeningCheck props={props}>{content}</OpeningCheck>;
-  return <Suspense fallback={<p role="status">Opening view…</p>}>{content}</Suspense>;
+  return (
+    <Suspense fallback={<p role="status">Opening view…</p>}>{content}</Suspense>
+  );
 }

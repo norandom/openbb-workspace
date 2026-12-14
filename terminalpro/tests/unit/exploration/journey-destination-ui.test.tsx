@@ -4,6 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle } from "react";
 import { readFileSync } from "node:fs";
 import {
   act,
+  within,
   render,
   screen,
   fireEvent,
@@ -20,6 +21,7 @@ import { JourneyDestination } from "~/components/General/Table/Chart/JourneyDest
 import type { JourneyEntry } from "~/components/General/Table/Chart/JourneyEntryContext";
 import { installedCatalog } from "~/lib/exploration/journey/catalog";
 import { income, ratios, news, price, fred } from "~/lib/exploration/journey/mappings";
+import { createSelection } from "~/lib/exploration/selection";
 import type { Selection } from "~/lib/exploration/journey/types";
 import { createTransfer } from "~/lib/exploration/journey/transfer";
 import { useAuthStore } from "~/lib/state/auth";
@@ -393,10 +395,14 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     return Response.json(body);
   });
   vi.stubGlobal("fetch", fetcher);
+  const prices = mark.rows.map(ref => ({...ref, dataset: "prices", field: "close"}));
   const opening = {
     ...mark,
+    origin: "watchlist-row" as const,
+    field: "close",
+    rows: prices,
     inputs: { period: "annual" as const, limit: 5 },
-    stamp: { ...mark.stamp, cutoff: day },
+    stamp: { ...mark.stamp, dataset: "prices", rows: prices, cutoff: day },
   };
   const entry = {
     selection: opening,
@@ -415,9 +421,7 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     trigger: document.createElement("button"),
     restore: vi.fn(),
     frame: {
-      selection: {
-        rows: mark.rows.map((ref) => ({ ref, amount: "9", sourceLink: "#origin" })),
-      },
+      selection: createSelection({revision: prices[0].revision, bindings: [], rowIds: prices.map((r) => r.rowId), rows: prices.map((ref) => ({ ref, amount: "9", sourceLink: "#origin" }))}),
       research: { signal: new AbortController().signal, authorize: async () => true },
     },
   } as unknown as JourneyEntry;
@@ -433,19 +437,25 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     control.focus();
     await keyboard.keyboard("{Enter}");
   }
+  async function switchBranch(label: RegExp) {
+    const select = await screen.findByRole("combobox", {name: "Branches"});
+    const option = within(select).getByRole("option", {name: label});
+    await keyboard.selectOptions(select, option);
+  }
   async function choose(label: string) {
     const search = await screen.findByRole("searchbox");
     fireEvent.change(search, { target: { value: label } });
     fireEvent.keyDown(search, { key: "Enter" });
     await press("Confirm and open");
   }
+  await press("Add data");
   await choose("Income");
   expect(await screen.findByText(/Historical values are withheld/)).toBeVisible();
   expect(fetcher).not.toHaveBeenCalled();
   await press("Open separate current-data view");
-  await press("Explore measure");
+  await press("Add data");
   await choose("chart-editor");
-  await screen.findByRole("button", { name: "Explore selected observations" });
+  await screen.findByRole("button", { name: "Add data" });
   await waitFor(() =>
     expect(screen.getByTestId("projected-series")).toHaveTextContent("revenue"),
   );
@@ -465,11 +475,11 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   });
   fireEvent.keyDown(cell, { key: "Enter" });
   const branch = await screen.findByRole("button", {
-    name: "Explore selected observations",
+    name: "Add data",
   });
   branch.focus();
   screen.getByRole("dialog", { name: "Temporary investigation" }).scrollTop = 90;
-  await press("Explore selected observations");
+  await press("Add data");
   await choose("dated-evidence");
   expect(
     await screen.findByRole("table", { name: "Selected source observations" }),
@@ -495,7 +505,7 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     screen.getByRole("dialog", { name: "Temporary investigation" }).scrollTop,
   ).toBe(90);
   expect(
-    await screen.findByRole("button", { name: "Explore selected observations" }),
+    await screen.findByRole("button", { name: "Add data" }),
   ).toHaveFocus();
   const nonfirst = restored.querySelector<HTMLElement>(
     '[role="gridcell"][col-id="instrument"]',
@@ -513,10 +523,10 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     expect(focused?.closest("[row-id]")).toHaveAttribute("row-id", row);
   });
   await press("Back");
-  await press("Explore measure");
+  await press("Add data");
   await choose("ratios");
   expect(await screen.findByRole("grid")).toBeVisible();
-  await press(/Switch to Chart editor/);
+  await switchBranch(/^revenue/);
   expect(await screen.findByLabelText("start")).toHaveValue("2020-01-01");
   await press("Save personal investigation");
   expect(await screen.findByText("Confirmation interrupted.")).toBeVisible();
@@ -544,7 +554,7 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   await press("Back");
   await press("Use reviewed observations");
   expect(await screen.findByRole("grid")).toBeVisible();
-  await press(/Revisit Chart editor/);
+  await switchBranch(/^revenue/);
   expect(await screen.findByText(/Source observations changed/)).toBeVisible();
   expect(screen.queryByLabelText("start")).toBeNull();
   mounted.unmount();
@@ -570,7 +580,7 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   );
   await waitFor(() => expect(screen.getByTestId("projected-series")).toHaveTextContent("1007"));
   expect(screen.queryByRole("button", { name: "Monitor companions" })).toBeNull();
-  expect(screen.queryByRole("button", {name:"Explore selected observations"})).toBeNull();
+  expect(screen.queryByRole("button", {name:"Add data"})).toBeNull();
   act(() =>
     useBackendConnectorStore.setState({
       apiSources: [
@@ -587,7 +597,7 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   expect(
     await screen.findByText("This investigation step is unavailable."),
   ).toBeVisible();
-  await press(/Switch to equity_fundamental_ratios/);
+  await switchBranch(/^equity_fundamental_ratios/);
   expect(await screen.findByRole("grid")).toBeVisible();
 }, 30000);
 
@@ -698,11 +708,12 @@ it("retains a checked derived mark after Back and Minimize and branches with its
     fireEvent.keyDown(search, { key: "Enter" });
     await press("Confirm and open");
   }
+  await press("Add data");
   await choose("chart-editor");
-  await press("Explore selected observations");
+  await press("Add data");
   await choose("dated-evidence");
   await screen.findByRole("table", { name: "Selected source observations" });
-  await press("Explore selected observations");
+  await press("Add data");
   await choose("ratios");
   expect(JSON.parse((await screen.findByTestId("received-mark")).textContent!)).toEqual(
     ["mark", inspected.binding, proof],
@@ -713,7 +724,7 @@ it("retains a checked derived mark after Back and Minimize and branches with its
   await press("Minimize");
   await press("Reopen investigation");
   expect(await screen.findByText("Check passed")).toBeVisible();
-  await press("Explore selected observations");
+  await press("Add data");
   await choose("ratios");
   expect(JSON.parse((await screen.findByTestId("received-mark")).textContent!)).toEqual(
     ["mark", inspected.binding, proof],
@@ -765,6 +776,7 @@ it("follows the monitor with isolated native receipts and keeps the parked MSFT 
     fireEvent.click(await screen.findByRole("button", { name }));
   }
   await press("Explore selected listing");
+  await press("Add data");
   const search = await screen.findByRole("searchbox");
   fireEvent.change(search, { target: { value: "Income" } });
   fireEvent.keyDown(search, { key: "Enter" });
@@ -816,7 +828,7 @@ it("follows the monitor with isolated native receipts and keeps the parked MSFT 
   expect(articles.queryByRole("button", { name: /MSFT filing/ })).toBeNull();
   await press("Reopen investigation");
   expect(
-    await screen.findByRole("heading", { name: /Income.*MSFT.*Current data/ }),
+    await screen.findByRole("heading", { name: /MSFT.*revenue/i }),
   ).toBeVisible();
   await press("Return to source");
   expect(

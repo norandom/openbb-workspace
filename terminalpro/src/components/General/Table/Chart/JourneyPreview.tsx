@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Button } from "~/components/ds/atoms/Button";
 import { ReportingProxy } from "~/components/Widgets/Monitor/ReportingProxy";
 import type {
   Choice,
@@ -40,7 +41,11 @@ type EditProps = {
   edit: (value: Inputs) => void;
 };
 function Controls({ plan, definition, edits, edit }: EditProps) {
-  const keys = new Set([...plan.missing, ...Object.keys(edits)]);
+  const fiscalControls =
+    definition?.parameters
+      .filter((p) => ["period", "ttm"].includes(p.name))
+      .map((p) => p.name) ?? [];
+  const keys = new Set([...fiscalControls, ...plan.missing, ...Object.keys(edits)]);
   const window = edits.window ?? plan.inputs.window;
   const resolve = monitorTransport(() => useAuthStore.getState().user?.token).resolve;
   return (
@@ -182,7 +187,10 @@ export function JourneyPreview({
       report("The plan or access changed. Choose the destination again to review it.");
   }
   return (
-    <section aria-label="Transfer preview">
+    <section
+      aria-label="Transfer preview"
+      className="qopenbb-journey-picker grid gap-2 rounded border border-surface-divider bg-tab-group-bg p-2.5"
+    >
       <h3 ref={heading} tabIndex={-1}>
         {choice.title}
       </h3>
@@ -193,19 +201,22 @@ export function JourneyPreview({
               ? "Reuse selected observations"
               : "Request different data"}
           </p>
-          <dl>
-            {result.value.changes.map((c) => (
-              <div key={c.key}>
-                <dt>
-                  {c.key} · {c.disposition}
-                </dt>
-                <dd>
-                  {displayValue(c.before)}
-                  {c.disposition !== "retained" && <> → {displayValue(c.after)}</>}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <details>
+            <summary className="cursor-pointer">Transfer details</summary>
+            <dl>
+              {result.value.changes.map((c) => (
+                <div key={c.key}>
+                  <dt>
+                    {c.key} · {c.disposition}
+                  </dt>
+                  <dd>
+                    {displayValue(c.before)}
+                    {c.disposition !== "retained" && <> → {displayValue(c.after)}</>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </>
       ) : (
         <p role="alert">Cannot preview these inputs ({result.reason}).</p>
@@ -222,20 +233,21 @@ export function JourneyPreview({
         <p>Required inputs · {result.value.missing.join(", ")}</p>
       )}
       {message && <p role="alert">{message}</p>}
-      <div>
-        <button type="button" onClick={back}>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="secondary" onClick={back}>
           Destinations
-        </button>
-        <button
+        </Button>
+        <Button
+          size="sm"
           type="button"
           onClick={apply}
           disabled={!result.ok || !!result.value.missing.length}
         >
           Confirm and open
-        </button>
-        <button type="button" onClick={cancel}>
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={cancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </section>
   );

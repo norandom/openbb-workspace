@@ -12,6 +12,7 @@ export type BranchSource = {
   selection: Selection;
   view: SelectionView;
   owner?: string;
+  seriesOnly?: boolean;
   choice?: "chart-editor";
 };
 export function branchSource(

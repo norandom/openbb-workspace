@@ -7,12 +7,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { subscribeStoryAccess } from "~/lib/eventsDocuments/access";
+import { journeyRowsDigest } from "~/lib/exploration/journey/recipe";
 import type { SavedStep, SavedTree } from "~/lib/exploration/journey/types";
-import { JourneyWidget } from "./JourneyWidget";
+import "./journey.css";
 import { LocalContent } from "./JourneyLocal";
 import { JourneyNavigation, useJourneyLocation } from "./JourneyNavigation";
-import { JourneyWorkspaceContext, useJourneyState } from "./JourneyWorkspace";
-import { replaySettings } from "./journeyReplaySettings";
 import { replayAccess } from "./journeyReplayAccess";
 import {
   selectedEvidence,
@@ -20,11 +19,16 @@ import {
   unavailable,
   type ReplayEvidence,
 } from "./journeyReplayEvidence";
-import "./journey.css";
+import { replaySettings } from "./journeyReplaySettings";
+import { chartSeriesView } from "./journeySeriesData";
+import { JourneyWidget } from "./JourneyWidget";
+import { JourneyWorkspaceContext, useJourneyState } from "./JourneyWorkspace";
 
 function local(step: SavedStep) {
   const id = step.destination;
-  return id === "chart-editor" || id === "research-chart" || id === "dated-evidence"
+  return id === "chart-editor" ||
+    id === "research-chart" ||
+    id === "dated-evidence"
     ? id
     : undefined;
 }
@@ -71,7 +75,25 @@ export async function acquireReplay(
     if (reviewed) current = reviewed;
     else if (local(member)) {
       if (!current?.view) throw unavailable();
-      current = await selectedEvidence(member, current.view, false);
+      const receipt = current.receipt;
+      current = {
+        ...(await selectedEvidence(member, current.view, false)),
+        receipt,
+      };
+      if (
+        member.destination === "chart-editor" &&
+        receipt?.status === "numeric"
+      ) {
+        const axes =
+          replaySettings(member.snapshot, receipt.view)?.axes.y ?? [];
+        const chart = chartSeriesView(current.view!, receipt.view, axes);
+        if (chart !== current.view)
+          current = {
+            ...current,
+            view: chart,
+            digest: await journeyRowsDigest(chart.rows),
+          };
+      }
     } else current = await sourceEvidence(recipe, member, scope);
     receipts.set(member.id, current);
     const before = accepted.get(member.id) ?? member.stamp;
@@ -86,7 +108,10 @@ export async function acquireReplay(
       digest: current.digest,
       coverage: { start: dates[0] ?? null, end: dates.at(-1) ?? null },
     };
-    if (before.revision !== edition.revision || before.digest !== edition.digest)
+    if (
+      before.revision !== edition.revision ||
+      before.digest !== edition.digest
+    )
       return { review: { id: member.id, before, edition } };
   }
   return { current };
@@ -118,10 +143,14 @@ function useReplayStep(recipe: SavedTree, step: SavedStep) {
   const revision = useSyncExternalStore(subscribeStoryAccess, scopeKey);
   const [result, receive] = useState<{ key: string; value: Outcome }>();
   const sequence = useRef(0);
-  const receipts = useRef({ key: "", values: new Map<string, ReplayEvidence>() });
+  const receipts = useRef({
+    key: "",
+    values: new Map<string, ReplayEvidence>(),
+  });
   const key = JSON.stringify([step.id, revision, attempt]);
   useLayoutEffect(() => {
-    if (receipts.current.key !== key) receipts.current = { key, values: new Map() };
+    if (receipts.current.key !== key)
+      receipts.current = { key, values: new Map() };
     receive(undefined);
     const scope = new AbortController();
     const generation = ++sequence.current;
@@ -133,9 +162,14 @@ function useReplayStep(recipe: SavedTree, step: SavedStep) {
       )
         receive({ key, value });
     }
-    void acquireReplay(recipe, step, accepted, scope, receipts.current.values).then(
-      finish,
-      () => finish({ error: "This investigation step is unavailable." }),
+    void acquireReplay(
+      recipe,
+      step,
+      accepted,
+      scope,
+      receipts.current.values,
+    ).then(finish, () =>
+      finish({ error: "This investigation step is unavailable." }),
     );
     return () => scope.abort();
   }, [recipe, step, accepted, key, revision, scopeKey]);
@@ -171,9 +205,15 @@ export default function JourneyReplay({
     : workspace;
   useJourneyLocation(displayed, panel, false, verified?.digest);
   const current = snapshot && verified;
-  const destination = local(saved);
+  const destination =
+    local(saved) ??
+    (saved.id === recipe.rootId && saved.snapshot.chart
+      ? "chart-editor"
+      : undefined);
   const subject =
-    saved.subject.kind === "listing" ? saved.subject.symbol : saved.subject.seriesKey;
+    saved.subject.kind === "listing"
+      ? saved.subject.symbol
+      : saved.subject.seriesKey;
   return createPortal(
     <dialog
       className="qopenbb-journey"
@@ -189,10 +229,14 @@ export default function JourneyReplay({
         <JourneyNavigation
           workspace={workspace}
           title={(s) => {
-            let locator = recipe.steps.find((candidate) => candidate.id === s.id);
+            let locator = recipe.steps.find(
+              (candidate) => candidate.id === s.id,
+            );
             while (locator && local(locator)) {
               const parentId = locator.parentId;
-              locator = recipe.steps.find((candidate) => candidate.id === parentId);
+              locator = recipe.steps.find(
+                (candidate) => candidate.id === parentId,
+              );
             }
             const access = locator && replayAccess(recipe, locator.destination);
             return access &&
@@ -204,7 +248,9 @@ export default function JourneyReplay({
           change={() => {}}
         />
         {!snapshot && (
-          <p role="alert">The saved chart fields are unavailable in this edition.</p>
+          <p role="alert">
+            The saved chart fields are unavailable in this edition.
+          </p>
         )}
         {!outcome && <p role="status">Reacquiring observations…</p>}
         {outcome?.withheld && (
@@ -219,8 +265,8 @@ export default function JourneyReplay({
         {outcome?.review && (
           <section aria-label="Changed observations">
             <p role="alert">
-              Source edition or coverage changed. Review the current edition before
-              replacing this selection.
+              Source edition or coverage changed. Review the current edition
+              before replacing this selection.
             </p>
             <p>
               Saved {describe(outcome.review.before)} · Current{" "}
@@ -239,7 +285,10 @@ export default function JourneyReplay({
             {destination && current.view ? (
               <LocalContent view={current.view} plan={{ destination }} />
             ) : current.binding && current.receipt ? (
-              <JourneyWidget binding={current.binding} receipt={current.receipt} />
+              <JourneyWidget
+                binding={current.binding}
+                receipt={current.receipt}
+              />
             ) : (
               current.view && (
                 <LocalContent

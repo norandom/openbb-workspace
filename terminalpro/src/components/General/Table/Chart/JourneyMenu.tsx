@@ -1,4 +1,15 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "~/components/ds/atoms/Button";
+import { Input } from "~/components/ds/atoms/Input";
+import { LibraryRow } from "~/components/ds/molecules/LibraryList";
+import SearchResultsNotFound from "~/components/General/SearchResultsNotFound";
+import Icon from "~/components/Icon";
+import {
+  moveWidgetSearchFocus,
+  searchWidgets,
+  widgetSearchIndex,
+} from "~/components/LayoutAuth/Search/widgetSearch";
+import { news } from "~/lib/exploration/journey/mappings";
 import type { createTransfer } from "~/lib/exploration/journey/transfer";
 import type {
   Choice,
@@ -7,6 +18,7 @@ import type {
   Selection,
 } from "~/lib/exploration/journey/types";
 import { JourneyPreview } from "./JourneyPreview";
+import type { JourneySeriesChoice } from "./journeySeries";
 
 export type Planner = ReturnType<typeof createTransfer>;
 type Props = {
@@ -16,7 +28,47 @@ type Props = {
   catalog: readonly Definition[];
   confirm: (plan: ConfirmedPlan) => void;
   cancel: () => void;
+  series?: readonly JourneySeriesChoice[];
+  onSeries?: (key: string) => void;
+  seriesOnly?: boolean;
 };
+
+type SearchRow = {
+  key: string;
+  name: string;
+  outcome: string;
+  reason?: string | null;
+  select: () => void;
+};
+
+function ResultRow({ row }: { row: SearchRow }) {
+  const hint = useId();
+  return (
+    <LibraryRow className="flex items-center justify-between gap-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        type="button"
+        data-search-result
+        disabled={!!row.reason}
+        aria-describedby={hint}
+        className="h-auto whitespace-normal text-start"
+        onClick={row.select}
+      >
+        {row.name}
+      </Button>
+      <span id={hint} className="body-xs-regular text-ds-text-caption text-end">
+        {row.reason || row.outcome}
+      </span>
+    </LibraryRow>
+  );
+}
+
+function outcome(id: Choice["destination"]) {
+  if (id === news || id === "dated-evidence") return "Open temporary document view";
+  if (id === "chart-editor" || id === "research-chart") return "Open temporary chart";
+  return "Open temporary widget";
+}
 
 export function JourneyMenu({
   source,
@@ -25,24 +77,23 @@ export function JourneyMenu({
   confirm,
   cancel,
   initial,
+  series = [],
+  onSeries,
+  seriesOnly,
 }: Props) {
   const [query, search] = useState("");
-  const [choice, choose] = useState<Choice | undefined>(() =>
-    transfer.discover(source).find((c) => c.destination === initial),
+  const available = seriesOnly ? [] : transfer.discover(source, catalog);
+  const [choice, choose] = useState(() =>
+    available.find((c) => c.destination === initial),
   );
   const input = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    if (!choice) input.current?.focus();
-  }, [choice]);
-  const available = transfer.discover(source);
-  const choices = available.filter((c) =>
-    [c.title, c.destination.replaceAll("_", " ")].some((s) =>
-      s.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-  );
   const selected =
     choice && available.find((c) => c.destination === choice.destination);
-  if (choice && selected && !selected.unavailableReason)
+  const preview = choice && selected && !selected.unavailableReason;
+  useLayoutEffect(() => {
+    if (!preview) input.current?.focus();
+  }, [preview]);
+  if (choice && preview)
     return (
       <JourneyPreview
         key={choice.destination}
@@ -55,50 +106,82 @@ export function JourneyMenu({
         cancel={cancel}
       />
     );
+  const seriesRows = onSeries
+    ? series.map((s) => ({
+        key: s.key,
+        name: s.label,
+        keywords: s.label.replaceAll("_", " "),
+        reason: s.reason,
+        outcome: "Add series to chart",
+        select: () => onSeries(s.key),
+      }))
+    : [];
+  const widgets = available.map((c) => ({
+    key: c.destination,
+    name: c.title,
+    keywords: [c.destination, c.destination.replaceAll("_", " ")],
+    reason: c.unavailableReason,
+    outcome: outcome(c.destination),
+    select: () => choose(c),
+  }));
+  const all = [...seriesRows, ...widgets];
+  const rows = searchWidgets(widgetSearchIndex(all), query, all);
   return (
-    <section aria-label="Related analyses">
-      <label>
-        Search destinations
-        <input
-          ref={input}
-          type="search"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Enter" &&
-              choices.length === 1 &&
-              !choices[0].unavailableReason
-            ) {
-              e.preventDefault();
-              choose(choices[0]);
-            }
-          }}
-        />
-      </label>
+    <section
+      aria-label="Widget search"
+      onKeyDown={(event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp")
+          moveWidgetSearchFocus(event, [
+            ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              "button[data-search-result]",
+            ),
+          ]);
+      }}
+      className="qopenbb-journey-picker flex min-h-0 flex-col gap-2 rounded border border-surface-divider bg-tab-group-bg p-2.5"
+    >
+      <Input
+        ref={input}
+        size="sm"
+        type="search"
+        aria-label="Search destinations"
+        prefix={<Icon id="search" className="size-4" />}
+        placeholder="Search for widgets or series"
+        value={query}
+        onChange={search}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && rows.length === 1 && !rows[0].reason) {
+            event.preventDefault();
+            rows[0].select();
+          }
+        }}
+      />
+      {seriesOnly && <p>Select one measure in the chart to open another widget.</p>}
       {choice && (
         <p role="status">
           {selected?.unavailableReason ?? "This destination is no longer available."}
         </p>
       )}
-      <ul>
-        {choices.map((c) => (
-          <li key={c.destination}>
-            <button
-              type="button"
-              disabled={!!c.unavailableReason}
-              onClick={() => choose(c)}
-            >
-              {c.title}
-            </button>
-            {c.unavailableReason && <span>{c.unavailableReason}</span>}
-          </li>
+      <div className="min-h-0 max-h-[50dvh] overflow-y-auto">
+        {rows.map((row) => (
+          <ResultRow key={row.key} row={row} />
         ))}
-      </ul>
-      {!choices.length && <p>No matching destinations.</p>}
-      <button type="button" onClick={cancel}>
+        {!rows.length && (
+          <SearchResultsNotFound
+            firstMessage="No matching widgets or series"
+            secondMessage=""
+            extraClassName="min-h-20"
+          />
+        )}
+      </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="secondary"
+        className="self-end"
+        onClick={cancel}
+      >
         Cancel
-      </button>
+      </Button>
     </section>
   );
 }

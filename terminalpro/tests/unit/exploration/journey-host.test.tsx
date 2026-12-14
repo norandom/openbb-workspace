@@ -73,6 +73,16 @@ vi.mock("~/components/General/Table/Chart/Explore", () => ({ Explore: () => null
 vi.mock("~/components/General/Table/Chart/ExploreResearchWidget", () => ({
   ExploreResearchWidget: () => null,
 }));
+vi.mock("~/components/General/Table/Chart/ExploreTable", async () => {
+  const { useContext } = await import("react");
+  const { JourneyEditorContext } = await import("~/components/General/Table/Chart/JourneyEditor");
+  const { useJourneyBranch } = await import("~/components/General/Table/Chart/JourneyBranch");
+  return { ExploreTable: () => {
+    const editor = useContext(JourneyEditorContext)!;
+    const branch = useJourneyBranch()!;
+    return <button onClick={() => branch(editor.source)}>Add data</button>;
+  } };
+});
 const catalog = JSON.parse(readFileSync("../../../contracts/widgets.json", "utf8"));
 const ids = [income, ratios, price, news, fred];
 const widgets = Object.fromEntries(
@@ -194,21 +204,39 @@ it("previews Income from the mounted source and confirms only an explicit fiscal
   });
   const initial = JSON.stringify(useAppStore.getState().items);
   render(
-    <JourneyHost renderDestination={renderDestination}>
-      <MountedMonitor restore={restore} />
-    </JourneyHost>,
+    <main id="workarea">
+      <section aria-label="Dashboard">
+        <JourneyHost renderDestination={renderDestination}>
+          <MountedMonitor restore={restore} />
+        </JourneyHost>
+      </section>
+    </main>,
   );
+  const area = screen.getByRole("main");
+  const dashboard = screen.getByRole("region", {name: "Dashboard"});
   const trigger = screen.getByRole("button", { name: "Explore selected row" });
+  area.scrollTop = 320;
   await user.click(trigger);
+  const add = await screen.findByRole("button", { name: "Add data" });
+  expect(screen.getByRole("dialog").parentElement).toBe(area);
+  expect(area.scrollTop).toBe(0);
+  expect(dashboard.inert).toBe(true);
+  expect(screen.queryByRole("searchbox")).toBeNull();
+  await user.click(add);
   const search = await screen.findByRole("searchbox", { name: "Search destinations" });
   await waitFor(() => expect(search).toHaveFocus());
   await user.type(search, "income{Enter}");
   expect(await screen.findByText("Request different data")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirm and open" })).toBeDisabled();
   await user.keyboard("{Escape}");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Add data" })).toHaveFocus());
+  await user.keyboard("{Escape}");
   expect(trigger).toHaveFocus();
+  expect(dashboard.inert).toBe(false);
+  expect(area.scrollTop).toBe(320);
   expect(renderDestination).not.toHaveBeenCalled();
   await user.click(trigger);
+  await user.click(await screen.findByRole("button", { name: "Add data" }));
   await user.type(await screen.findByRole("searchbox"), "income{Enter}");
   await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "5");
   await user.click(screen.getByRole("button", { name: "Confirm and open" }));
@@ -251,6 +279,7 @@ it("hides unlisted shared destinations, explains denied and incompatible choices
   });
   render(<MountedMonitor restore={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: "Explore selected row" }));
+  await user.click(await screen.findByRole("button", { name: "Add data" }));
   await screen.findByRole("searchbox");
   expect(screen.queryByRole("button", { name: widgets[ratios].name })).toBeNull();
   expect(screen.getByRole("button", { name: widgets[income].name })).toBeDisabled();
@@ -291,6 +320,7 @@ it("checks the live opening at admission and keeps a separately authorized branc
   );
   const host = render(display(watchlist));
   await user.click(screen.getByRole("button", { name: "Explore selected row" }));
+  await user.click(await screen.findByRole("button", { name: "Add data" }));
   await user.type(await screen.findByRole("searchbox"), "income{Enter}");
   await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "5");
   host.rerender(
@@ -304,6 +334,11 @@ it("checks the live opening at admission and keeps a separately authorized branc
   expect(await screen.findByText("Admitted frozen branch")).toBeVisible();
   act(() => original.abort());
   expect(screen.getByText("Admitted frozen branch")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByText(/The source selection changed/)).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Add data" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Forward" }));
+  expect(await screen.findByText("Admitted frozen branch")).toBeVisible();
   act(() => child.abort());
   expect(screen.queryByRole("dialog")).toBeNull();
 });
@@ -318,6 +353,7 @@ it("parks a branch, returns through its breadcrumb and follows the preferred chi
     </JourneyHost>,
   );
   await user.click(screen.getByRole("button", { name: "Explore selected row" }));
+  await user.click(await screen.findByRole("button", { name: "Add data" }));
   await user.type(await screen.findByRole("searchbox"), "income{Enter}");
   await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "5");
   await user.click(screen.getByRole("button", { name: "Confirm and open" }));
@@ -327,7 +363,7 @@ it("parks a branch, returns through its breadcrumb and follows the preferred chi
   expect(restore).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Reopen investigation" }));
   await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(await screen.findByRole("searchbox")).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Add data" })).toHaveFocus());
   await user.click(screen.getByRole("button", { name: "Forward" }));
   expect(await screen.findByText("Income view")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Return to source" }));

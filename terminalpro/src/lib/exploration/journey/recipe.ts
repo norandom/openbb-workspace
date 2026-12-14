@@ -5,7 +5,7 @@ import { origin, source } from "../recipe";
 import { fingerprint } from "../recipeFields";
 import type { SourceRow } from "../selection";
 import { fred, income, isNative, news, price, ratios } from "./mappings";
-import { matchesEvidence } from "./recipeIdentity";
+import { isSelectedChartRow, matchesEvidence } from "./recipeIdentity";
 import {
   dataset,
   date,
@@ -124,7 +124,12 @@ function validSettings(step: SavedStep) {
   const { filters, comparison, selectedKeys } = step.snapshot;
   if (!step.selectionKeys.length && step.destination !== news) return false;
   const ids = new Set(step.selectionKeys);
-  if (!selectedKeys.every((key) => ids.has(key))) return false;
+  if (
+    !selectedKeys.every(
+      (key) => ids.has(key) || isSelectedChartRow(step, key, ids),
+    )
+  )
+    return false;
   const instruments = [step.subject, comparison].flatMap((s) =>
     !s
       ? []
@@ -135,10 +140,13 @@ function validSettings(step: SavedStep) {
   return filters.every(({ column, model }) => {
     if (model.filterType === "number")
       return !["period", "instrument"].includes(column);
-    if (column === "period") return /^\d{4}(?:-\d\d(?:-\d\d)?)?$/.test(model.filter);
+    if (column === "period")
+      return /^\d{4}(?:-\d\d(?:-\d\d)?)?$/.test(model.filter);
     return (
       column === "instrument" &&
-      instruments.some((id) => id.toLowerCase().includes(model.filter.toLowerCase()))
+      instruments.some((id) =>
+        id.toLowerCase().includes(model.filter.toLowerCase()),
+      )
     );
   });
 }
@@ -148,7 +156,9 @@ function matchesOrigin(root: SavedStep, source: SavedTree["source"]) {
   if (root.destination !== source.widget) return false;
   if (source.widget === "qopenbb_market_monitor") {
     const key =
-      subject.kind === "listing" ? subject.listingId : `fred:${subject.seriesKey}`;
+      subject.kind === "listing"
+        ? subject.listingId
+        : `fred:${subject.seriesKey}`;
     return source.instrument === key;
   }
   if (source.widget === fred) {
@@ -178,7 +188,8 @@ function verifiedStep(step: SavedStep, steps: Map<string, SavedStep>) {
     isEqual(parent.selectionKeys, step.selectionKeys) &&
     isEqual(parent.period, step.period) &&
     parent.field === step.field &&
-    (isEqual(parent.subject, step.subject) || isEqual(step.inputs.proxy, step.subject))
+    (isEqual(parent.subject, step.subject) ||
+      isEqual(step.inputs.proxy, step.subject))
   );
 }
 function validTree(tree: SavedTree) {
