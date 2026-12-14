@@ -17,8 +17,7 @@ export type ResearchAccess = {
   ) => Promise<boolean>;
 };
 
-function priceAxis(row: SourceRow) {
-  const { unit, currency } = row.ref;
+function priceAxis({ unit, currency }: ObservationRef) {
   if ((unit === "percent" || unit === "%") && !currency) return "percent";
   if (currency === "USD" && ["currency-per-share", "USD/share"].includes(unit))
     return "price_usd";
@@ -63,20 +62,24 @@ export type ResearchChartProjection =
   | { status: "ready"; axis: "percent" | "price_usd"; series: ResearchSeries[] }
   | { status: "unavailable"; reason: string };
 
-export function researchChart(rows: readonly SourceRow[]): ResearchChartProjection {
-  const first = rows[0];
+type ChartEligibility =
+  | { status: "ready"; axis: "percent" | "price_usd" }
+  | { status: "unavailable"; reason: string };
+
+export function researchChartEligibility(
+  refs: readonly ObservationRef[],
+): ChartEligibility {
+  const first = refs[0];
   const axis = first && priceAxis(first);
-  if (!axis || rows.some((row) => priceAxis(row) !== axis || row.ref.scale !== "1"))
+  if (!axis || refs.some((ref) => priceAxis(ref) !== axis || ref.scale !== "1"))
     return {
       status: "unavailable",
       reason:
         "The research chart supports unscaled percentages or USD share prices on one axis.",
     };
-  const series = new Map<string, ResearchSeries>();
   const dates = new Set<string>();
-  const labels = new Set<string>();
-  for (const { ref, amount } of rows) {
-    if (ref.basis !== first.ref.basis || ref.frequency !== first.ref.frequency)
+  for (const ref of refs) {
+    if (ref.basis !== first.basis || ref.frequency !== first.frequency)
       return {
         status: "unavailable",
         reason: "Select observations with a common basis and frequency.",
@@ -90,13 +93,7 @@ export function researchChart(rows: readonly SourceRow[]): ResearchChartProjecti
         status: "unavailable",
         reason: "The research chart requires dated observations.",
       };
-    if (!Number.isFinite(Number(amount)))
-      return {
-        status: "unavailable",
-        reason: "This value exceeds the research chart’s numeric range.",
-      };
-    const id = seriesKey(ref);
-    const dateId = JSON.stringify([id, ref.period]);
+    const dateId = JSON.stringify([seriesKey(ref), ref.period]);
     if (dates.has(dateId))
       return {
         status: "unavailable",
@@ -104,9 +101,27 @@ export function researchChart(rows: readonly SourceRow[]): ResearchChartProjecti
           "Multiple observations in a series share a date. Inspect one row or narrow the filter.",
       };
     dates.add(dateId);
+  }
+  return { status: "ready", axis };
+}
+
+export function researchChart(
+  rows: readonly SourceRow[],
+): ResearchChartProjection {
+  const eligibility = researchChartEligibility(rows.map((row) => row.ref));
+  if (eligibility.status === "unavailable") return eligibility;
+  const series = new Map<string, ResearchSeries>();
+  const labels = new Set<string>();
+  for (const { ref, amount } of rows) {
+    if (!Number.isFinite(Number(amount)))
+      return {
+        status: "unavailable",
+        reason: "This value exceeds the research chart’s numeric range.",
+      };
+    const id = seriesKey(ref);
     const entry = series.get(id) ?? researchSeries(ref, id, labels);
     entry.points.push({ label: ref.period, value: amount, display: amount });
     series.set(id, entry);
   }
-  return { status: "ready", axis, series: [...series.values()] };
+  return { ...eligibility, series: [...series.values()] };
 }
