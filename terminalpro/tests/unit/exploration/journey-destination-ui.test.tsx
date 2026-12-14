@@ -15,6 +15,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { mark } from "../../../../../../verification/market-monitor/tests/journey-contracts/examples";
 import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
 import { WidgetContext } from "~/components/Widget.context";
+import { PlotExportContext } from "~/components/General/Table/Chart/ExploreExport";
 import { JourneyDestination } from "~/components/General/Table/Chart/JourneyDestination";
 import type { JourneyEntry } from "~/components/General/Table/Chart/JourneyEntryContext";
 import { installedCatalog } from "~/lib/exploration/journey/catalog";
@@ -199,12 +200,16 @@ function mount(id: string, historical = false, failFirst = false) {
           },
         }}
       >
-        <JourneyDestination
-          entry={entry}
-          tree={{ activeId: "branch", rootId: "root", steps: new Map() }}
-          plan={plan.value}
-          readContext={() => context}
-        />
+        <PlotExportContext.Provider
+          value={{ run: vi.fn(), signal: new AbortController().signal }}
+        >
+          <JourneyDestination
+            entry={entry}
+            tree={{ activeId: "branch", rootId: "root", steps: new Map() }}
+            plan={plan.value}
+            readContext={() => context}
+          />
+        </PlotExportContext.Provider>
       </WidgetContext.Provider>
     </OverlayContainerContext.Provider>,
     { container: dialog },
@@ -221,7 +226,11 @@ it.each([income, ratios, price, fred])(
   "renders the checked %s response with isolated native controls",
   async (id) => {
     const { write, fetcher } = mount(id);
-    expect(await screen.findByRole("grid")).toBeVisible();
+    const grid = await screen.findByRole("grid");
+    expect(grid).toBeVisible();
+    const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+    expect(api.getGridOption("suppressCsvExport")).toBe(true);
+    expect(api.getGridOption("suppressExcelExport")).toBe(true);
     expect(screen.getByRole("button", { name: "Open chart editor" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Inspect observations" })).toBeVisible();
     if (id === income) {
@@ -250,6 +259,13 @@ it.each([income, ratios, price, fred])(
     expect(screen.queryByRole("button", { name: /download|export/i })).toBeNull();
   },
 );
+it("isolates native Income chart controls from an enclosing export grant", async () => {
+  mount(income);
+  fireEvent.click(await screen.findByRole("button", { name: "Open chart editor" }));
+  await screen.findByText("1 included · 0 excluded");
+  expect(screen.queryByRole("button", { name: /export|download/i })).toBeNull();
+});
+
 it("opens the document browser only in a separately authorized current view", async () => {
   const { write, fetcher } = mount(news, true);
   expect(screen.getByText(/Historical values are withheld/)).toBeVisible();

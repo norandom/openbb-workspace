@@ -1,14 +1,15 @@
-import { lazy, Suspense, useLayoutEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import type { Window } from "~/lib/exploration/journey/types";
 import {
-  createSelection,
+  reviseSelection,
   type SelectionView,
   type SourceRow,
 } from "~/lib/exploration/selection";
+import "./explore.css";
 import { ExploreResearchWidget } from "./ExploreResearchWidget";
 import { branchSource, useJourneyBranch } from "./JourneyBranch";
-import "./explore.css";
 import { JourneyEditorContext } from "./JourneyEditor";
+import { BranchRowExport, JourneyExport } from "./JourneyExport";
 import type { JourneyDestinationProps } from "./JourneyHost";
 import { useJourneyWorkspace } from "./JourneyWorkspace";
 const Editor = lazy(() =>
@@ -68,10 +69,14 @@ function LocalContent({
   const { step, page } = workspace;
   const window = step.snapshot.window;
   const local = props.plan.destination;
-  const rows = view.rows.filter(
-    (r) =>
-      (!window.start || r.ref.period >= window.start) &&
-      (!window.end || r.ref.period <= window.end),
+  const rows = useMemo(
+    () =>
+      view.rows.filter(
+        (r) =>
+          (!window.start || r.ref.period >= window.start) &&
+          (!window.end || r.ref.period <= window.end),
+      ),
+    [view, window.start, window.end],
   );
   const select = (subset: readonly SourceRow[]) => {
     const inspected = view.inspector;
@@ -89,7 +94,10 @@ function LocalContent({
     );
     return (
       source && (
-        <button onClick={() => next?.(source)}>Explore selected observations</button>
+        <>
+          <button onClick={() => next?.(source)}>Explore selected observations</button>
+          <BranchRowExport view={source.view} />
+        </>
       )
     );
   };
@@ -143,13 +151,16 @@ function JourneyEditor({
   const workspace = useJourneyWorkspace()!;
   const saved = workspace.page?.inspection;
   const inspection = saved === undefined ? view.inspector : saved;
-  const scoped = createSelection({
-    revision: view.revision,
-    rows: view.rows,
-    rowIds: rows.map((r) => r.ref.rowId),
-    bindings: inspection ? [inspection.binding] : view.bindings,
-    derivations: inspection?.derivation ? [inspection.derivation] : [],
-  });
+  const scoped = useMemo(
+    () =>
+      reviseSelection(view, {
+        rows: view.rows,
+        rowIds: rows.map((r) => r.ref.rowId),
+        bindings: inspection ? [inspection.binding] : view.bindings,
+        derivations: inspection?.derivation ? [inspection.derivation] : [],
+      }),
+    [view, rows, inspection],
+  );
   if (scoped.status !== "ready" || !rows.length)
     return <p role="status">No observations in this window.</p>;
   const restored =
@@ -217,7 +228,11 @@ export function JourneyLocal(props: JourneyDestinationProps) {
     !grant.localAccess[props.plan.destination]?.available
   )
     return <p role="alert">Access to this destination is unavailable.</p>;
-  let content: ReactNode = <LocalContent props={props} view={page.view} />;
+  let content: ReactNode = (
+    <JourneyExport {...props} view={page.view}>
+      <LocalContent props={props} view={page.view} />
+    </JourneyExport>
+  );
   if (page.nativeOwner) {
     const owner = pages.get(page.nativeOwner);
     if (!owner?.receipt || !page.parentReceipt)

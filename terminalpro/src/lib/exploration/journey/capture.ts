@@ -1,7 +1,7 @@
 import isEqual from "lodash.isequal";
 import type { ListingChoice } from "~/components/General/Table/NavBar/companySelection.contract";
 import { FRED_WIDGET, type RecipeSource } from "../recipe";
-import { createSelection, type ObservationRef, type SelectionView } from "../selection";
+import { reviseSelection, type ObservationRef, type SelectionView } from "../selection";
 import { validDay } from "./mappings";
 import { validSubject } from "./transferInputs";
 import type { FocusTarget, Inputs, Listing, Selection, Subject } from "./types";
@@ -157,15 +157,14 @@ export function captureView(
   const inspector = capture.focus.kind === "mark" ? view.inspector : null;
   if (capture.focus.kind === "mark" && inspector?.binding.markId !== capture.focus.key)
     return;
-  const scoped = createSelection({
-    revision: view.revision,
+  const scoped = reviseSelection(view, {
     rows: view.rows,
     rowIds: keys,
     bindings: view.bindings.filter((binding) =>
       binding.refs.every((r) => selected.has(r.rowId)),
     ),
     derivations: inspector?.derivation ? [inspector.derivation] : [],
-  });
+  }, null);
   if (scoped.status !== "ready") return;
   if (!inspector) return scoped;
   const active = scoped.inspect({

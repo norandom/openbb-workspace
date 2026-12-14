@@ -7,6 +7,7 @@ import { processAgGridTableData } from "~/components/Widgets/dataProcessors";
 import { useWidgetUpdates } from "~/components/widgetSync/useWidgetUpdates";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { AgGridProvider, Table } from "../hooks/useTableContext";
+import { PlotExportContext } from "./ExploreExport";
 import { ExploreTable } from "./ExploreTable";
 import type { DestinationBinding } from "./journeyAcquisition";
 import type { DestinationReceipt } from "./journeyResponse";
@@ -84,7 +85,11 @@ function JourneyGrid({
           evidence: receipt.evidence,
         }}
       />
-      {chart && <ExploreTable selection={receipt.view} />}
+      {chart && (
+        <PlotExportContext.Provider value={undefined}>
+          <ExploreTable selection={receipt.view} />
+        </PlotExportContext.Provider>
+      )}
       <Table>
         <div
           data-journey-grid={binding.widget.id}

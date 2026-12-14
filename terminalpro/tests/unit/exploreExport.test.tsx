@@ -310,3 +310,203 @@ it("cancels a late signed download when an AG Grid filter changes, including equ
   await act(async () => late.resolve(Response.json(reply)));
   expect(downloads.click).toHaveBeenCalledTimes(1);
 }, 15000);
+
+async function renderBranch(destination = "dated-evidence", signed = true) {
+  const fixture = await plot();
+  const { JourneyLocal } = await import(
+    "~/components/General/Table/Chart/JourneyLocal"
+  );
+  const { JourneyWorkspaceContext } = await import(
+    "~/components/General/Table/Chart/JourneyWorkspace"
+  );
+  const opening = fixture.opening.selection;
+  const { captureRows, captureView } = await import("~/lib/exploration/journey/capture");
+  const capture = captureRows(
+    "range",
+    {
+      kind: "listing",
+      provider: "fmp",
+      symbol: "A",
+      venue: "US",
+      listingId: "A",
+    },
+    opening.rows.map((row) => row.ref),
+    {},
+    { kind: "heading" },
+  )!;
+  const view = captureView(opening, capture)!;
+  const plan = {
+    destination,
+    accessRevision: "grant",
+    source: capture.selection,
+  };
+  const entry = {
+    frame: {
+      selection: view,
+      exportPlotted: signed ? fixture.exportPlotted : undefined,
+      research: {
+        signal: fixture.grant.signal,
+        authorize: async () => true,
+      },
+    },
+    selection: capture.selection,
+    source: { widget: "qopenbb_market_monitor" },
+  };
+  const workspace = {
+    step: {
+      id: "evidence",
+      selection: capture.selection,
+      stamp: capture.selection.stamp,
+      snapshot: { selectedKeys: [], window: capture.selection.period },
+    },
+    page: { plan, view },
+    capture: {},
+  };
+  const readContext = vi.fn(() => ({
+    accessRevision: "grant",
+    catalog: [],
+    localAccess: { [destination]: { available: true, discoverable: true } },
+  }));
+  render(
+    <JourneyWorkspaceContext.Provider value={workspace as never}>
+      <JourneyLocal
+        entry={entry as never}
+        plan={plan as never}
+        tree={{} as never}
+        readContext={readContext}
+      />
+    </JourneyWorkspaceContext.Provider>,
+  );
+  return { ...fixture, readContext };
+}
+
+async function evidenceBranch() {
+  const branch = await renderBranch();
+  const choose = await screen.findByRole("combobox", {
+    name: "Evidence observation",
+  });
+  fireEvent.change(choose, { target: { value: "k1" } });
+  const button = () =>
+    screen.getByRole("button", { name: "Export selected observations" });
+  return { ...branch, choose, button };
+}
+
+it("delivers only the selected evidence row through the signed branch export", async () => {
+  const { button, reply } = await evidenceBranch();
+  const downloads = capture();
+  fireEvent.click(button());
+  await screen.findByText("Downloaded");
+  expect(await downloads.file()).toMatchObject({
+    rows: [reply.rows[1]],
+    rowIds: ["k1"],
+    revision,
+  });
+});
+
+it.each(["selected row", "access", "redistribution"])(
+  "refuses a pending evidence download after a change to %s",
+  async (change) => {
+    const { button, choose, readContext, send, reply } = await evidenceBranch();
+    const downloads = capture();
+    const pending = Promise.withResolvers<Response>();
+    send.mockReturnValueOnce(pending.promise);
+    fireEvent.click(button());
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    if (change === "selected row")
+      fireEvent.change(choose, { target: { value: "k0" } });
+    if (change === "access")
+      readContext.mockReturnValue({
+        ...readContext(),
+        accessRevision: "revoked",
+      });
+    await act(async () =>
+      pending.resolve(
+        change === "redistribution"
+          ? new Response(null, { status: 403 })
+          : Response.json(reply),
+      ),
+    );
+    expect(downloads.click).not.toHaveBeenCalled();
+  },
+);
+
+it("exports the filtered Monitor branch from the Explore chart editor", async () => {
+  const { reply } = await renderBranch("chart-editor");
+  const downloads = capture();
+  const grid = await screen.findByRole("grid");
+  const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+  await waitFor(() => expect(api.getColumn("rowId")).toBeTruthy());
+  act(() =>
+    api.setFilterModel({ rowId: { filterType: "text", type: "equals", filter: "k0" } }),
+  );
+  await screen.findByText("1 included · 1 excluded");
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Export plotted observations" }),
+  );
+  await screen.findByText("Downloaded");
+  expect(await downloads.file()).toMatchObject({
+    rows: [reply.rows[0]], rowIds: ["k0"], revision,
+  });
+}, 15000);
+
+it("keeps a readable branch without an export grant view-only", async () => {
+  const { send } = await renderBranch("dated-evidence", false);
+  await screen.findByRole("combobox", { name: "Evidence observation" });
+  expect(screen.queryByRole("button", { name: /export/i })).toBeNull();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("exports only the inspected contributor and cancels a download when the inspected row changes", async () => {
+  const { reply, send } = await renderBranch("chart-editor");
+  const downloads = capture();
+  const grid = await screen.findByRole("grid");
+  const plotted = () => screen.getByRole("button", { name: /Export .*observations/ });
+  await screen.findByText("2 included · 0 excluded");
+  fireEvent.click(await screen.findByRole("button", { name: "Export plotted observations" }));
+  await screen.findByText("Downloaded");
+  expect((await downloads.file()).rowIds).toEqual(["k0", "k1"]);
+  const inspect = async (id: string) => {
+    fireEvent.click(grid.querySelector(`[row-id="${id}"] [role="gridcell"]`)!);
+    await waitFor(() => expect(screen.getByRole("region", {name: "Observation inspector"}))
+      .toHaveTextContent(id));
+  };
+  await inspect("k1");
+  const pending = Promise.withResolvers<Response>();
+  send.mockReturnValueOnce(pending.promise);
+  fireEvent.click(plotted());
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await inspect("k0");
+  await act(async () => pending.resolve(Response.json(reply)));
+  expect(downloads.click).toHaveBeenCalledTimes(1);
+  fireEvent.click(plotted());
+  await screen.findByText("Downloaded");
+  expect(await downloads.file()).toMatchObject({
+    rowIds: ["k0"], rows: [reply.rows[0]], revision, excludedCount: 1, filterExcludedCount: 0,
+  });
+}, 15000);
+
+it("requires the same verified method and every plotted contributor for an inspected result", async () => {
+  const { inspectedExport, plottedSelection } = await import("~/lib/exploration/exportRows");
+  const { edited, opening } = await plot();
+  const marks = edited(["k0", "k1"]);
+  const rows = marks.rows;
+  const method = { id: "change", digest: "guide-v1" };
+  const derivation = {
+    markId: "difference", method, methodLink: "/guide", inputs: rows,
+    result: "1.005", formula: "last - first", substitution: "4.005 - 3", check: "passed" as const,
+  };
+  const source = reviseSelection(marks, {
+    rows, rowIds: rows.map(r => r.ref.rowId),
+    bindings: [{ markId: "difference", refs: [rows[0].ref, rows[1].ref], method }],
+    derivations: [derivation],
+  });
+  if (source.status !== "ready") throw Error(source.reason);
+  const proof = source.inspect({ kind: "inspect", revision: source.revision, markId: "difference" });
+  if (proof.status !== "ready") throw Error(proof.reason);
+  const view = inspectedExport(marks, source, proof);
+  expect(plottedSelection(view, opening.index, {}).rowIds).toEqual(["k0", "k1"]);
+  expect(() => inspectedExport(edited(["k0"]), source, proof)).toThrow(/outside the plot/);
+  expect(() => inspectedExport(marks, source, {
+    ...proof, derivation: { ...derivation, result: "100" },
+  })).toThrow(/changed/);
+});

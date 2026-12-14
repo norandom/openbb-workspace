@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import { useComposeRefs } from "~/hooks/useRefHooks";
+import { inspectedExport } from "~/lib/exploration/exportRows";
 import type { SourceRow } from "~/lib/exploration/selection";
 import type { ApplicationChartReady } from "./application/applicationChartSessionTypes";
 import { ExploreControls } from "./ExploreControls";
@@ -93,6 +94,7 @@ const BoundChartHost = forwardRef<
   }
 >(function BoundChartHost({ ready, family, links, ...props }, ref) {
   const exportPlotted = useContext(PlotExportContext);
+  const inspection = exportPlotted?.useInspection ? links.inspection : null;
   const view = links.view;
   const plan = useMemo(
     () => ready && projectExploreMarks(ready, family, view),
@@ -120,15 +122,26 @@ const BoundChartHost = forwardRef<
             links.inspection?.binding.markId,
             links.filters,
           ])}
-          label="Export plotted observations"
+          label={
+            inspection ? "Export inspected observations" : "Export plotted observations"
+          }
           current={() =>
             !exportPlotted.signal.aborted &&
+            (exportPlotted.current?.() ?? true) &&
             active.current === plan &&
             links.isCurrent()
           }
-          prepare={(signal) =>
-            exportPlotted.run(plan.marks!, JSON.parse(links.filters), signal)
-          }
+          prepare={(signal) => {
+            const marks = plan.marks!;
+            const selected = inspection
+              ? inspectedExport(
+                  marks,
+                  links.inspectedAs === "mark" ? marks : view,
+                  inspection,
+                )
+              : marks;
+            return exportPlotted.run(selected, JSON.parse(links.filters), signal);
+          }}
         />
       ) : null}
       {plan && "comparison" in plan && plan.comparison && (

@@ -2,7 +2,13 @@ import { createContext, useLayoutEffect, useRef, useState } from "react";
 import type { ExportFile, PlotExport } from "~/lib/exploration/exportRows";
 
 export const PlotExportContext = createContext<
-  { run: PlotExport; signal: AbortSignal } | undefined
+  | {
+      run: PlotExport;
+      signal: AbortSignal;
+      current?: () => boolean;
+      useInspection?: boolean;
+    }
+  | undefined
 >(undefined);
 
 function download(result: ExportFile) {

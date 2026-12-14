@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import { captureRows, captureView } from "~/lib/exploration/journey/capture";
 import type { Inputs, Selection, Subject } from "~/lib/exploration/journey/types";
 import {
-  createSelection,
+  reviseSelection,
   type Inspection,
   type SelectionView,
   type SourceRow,
@@ -43,8 +43,7 @@ export function branchSource(
   if (!capture) return;
   let opening = view;
   if (inspection) {
-    const marked = createSelection({
-      revision: view.revision,
+    const marked = reviseSelection(view, {
       rows: view.rows,
       rowIds: rows.map((r) => r.ref.rowId),
       bindings: [inspection.binding],
