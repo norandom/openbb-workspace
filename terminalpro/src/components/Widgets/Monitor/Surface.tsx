@@ -1,5 +1,10 @@
 import { createContext, type ReactNode, useContext, useId } from "react";
 import { JourneyHost } from "~/components/General/Table/Chart/JourneyHost";
+import {
+  MonitorFollowContext,
+  MonitorFollowTarget,
+  useMonitorFollow,
+} from "~/components/General/Table/Chart/MonitorFollowContext";
 import type { ChartWindow } from "~/lib/monitor/explorationInputs";
 import type { MonitorSlot } from "~/lib/monitor/slot";
 import { type Controls, Popover, Strip } from "./Controls";
@@ -149,6 +154,7 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
       <Panel area="context">
         <h2>04 {props.market?.contextTitle ?? "Context"}</h2>
         <div className="monitor-body">
+          <MonitorFollowTarget />
           {props.reporting}
           {typeof props.market?.heading === "string" ? null : props.market?.heading}
           {props.market?.detail && <div>{props.market.detail}</div>}
@@ -197,14 +203,17 @@ function Areas({ slot, props }: { slot: MonitorSlot; props: Props }) {
 
 export function Surface(props: Props) {
   const slot = useContext(SlotContext);
+  const monitor = useMonitorFollow(props.instanceId);
   if (!slot || slot.active.widget_id !== props.instanceId) return <RepairMonitor />;
   return (
-    <JourneyHost key={props.instanceId}>
-      <Areas
-        slot={slot}
-        props={props.market ? { ...props, rows: props.market.rows } : props}
-      />
-    </JourneyHost>
+    <MonitorFollowContext.Provider value={monitor}>
+      <JourneyHost key={props.instanceId}>
+        <Areas
+          slot={slot}
+          props={props.market ? { ...props, rows: props.market.rows } : props}
+        />
+      </JourneyHost>
+    </MonitorFollowContext.Provider>
   );
 }
 function announcement(rows: Props["rows"], selected: string | null) {

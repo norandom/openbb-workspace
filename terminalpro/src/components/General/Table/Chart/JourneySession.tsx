@@ -2,6 +2,7 @@ import { useAdmission } from "./JourneyAdmission";
 import {
   lazy,
   Suspense,
+  useContext,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -14,6 +15,7 @@ import { isNative } from "~/lib/exploration/journey/mappings";
 import { createTransfer } from "~/lib/exploration/journey/transfer";
 import type { Step } from "~/lib/exploration/journey/types";
 import "./journey.css";
+import { MonitorFollowContext } from "./MonitorFollowContext";
 import { JourneyBranchContext, type BranchSource } from "./JourneyBranch";
 import type { JourneyEntry } from "./JourneyEntryContext";
 import type { JourneyDestinationProps } from "./JourneyHost";
@@ -25,6 +27,9 @@ import { displayValue } from "./JourneyPreview";
 import { JourneyWorkspaceContext, useJourneyState } from "./JourneyWorkspace";
 import { useExploreAccess } from "./useExploreAccess";
 
+const JourneyFollow = lazy(() =>
+  import("./JourneyFollow").then((m) => ({ default: m.JourneyFollow })),
+);
 const JourneyDestination = lazy(() =>
   import("./JourneyDestination").then((m) => ({
     default: m.JourneyDestination,
@@ -72,6 +77,8 @@ function Companion(props: CompanionProps) {
   const transfer = useMemo(() => createTransfer(readContext), [readContext]);
   const [menu, choose] = useState<BranchSource>();
   const [minimized, minimize] = useState(false);
+  const monitor = useContext(MonitorFollowContext);
+  const [following, showFollow] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (minimized) launcher.current?.focus({ preventScroll: true });
@@ -85,7 +92,7 @@ function Companion(props: CompanionProps) {
   const admission = useAdmission(props, workspace, source, () => choose(undefined));
   const root = step.id === tree.rootId;
   useLayoutEffect(() => {
-    if (!root || tree.steps.size > 1) return;
+    if (following || !root || tree.steps.size > 1) return;
     const signal = entry.frame.research.signal;
     if (signal.aborted) {
       close();
@@ -93,7 +100,7 @@ function Companion(props: CompanionProps) {
     }
     signal.addEventListener("abort", close);
     return () => signal.removeEventListener("abort", close);
-  }, [root, tree.steps.size, entry, close]);
+  }, [following, root, tree.steps.size, entry, close]);
   function finish() {
     panel.current?.close();
     close();
@@ -115,12 +122,29 @@ function Companion(props: CompanionProps) {
     const suffix = workspace.pages.get(s.id)?.separateCurrent ? " · Current data" : "";
     return label + " · " + subject + " · " + s.selection.field + suffix;
   }
+  function park() {
+    if (page) page.revisit = true;
+    workspace.park();
+    minimize(true);
+  }
+  function companionArea(editor: ReactNode) {
+    return (
+      <>
+        {following && monitor?.target && createPortal(
+          <Suspense fallback={<p role="status">Opening companions…</p>}>
+            <JourneyFollow readContext={readContext} />
+          </Suspense>,
+          monitor.target,
+        )}
+        {createPortal(editor, document.getElementById("workarea") ?? document.body)}
+      </>
+    );
+  }
   if (minimized)
-    return createPortal(
+    return companionArea(
       <button ref={launcher} onClick={() => minimize(false)}>
         Reopen investigation
       </button>,
-      document.getElementById("workarea") ?? document.body,
     );
   const destination = page && {
     entry: independent,
@@ -128,7 +152,7 @@ function Companion(props: CompanionProps) {
     plan: page.plan,
     readContext,
   };
-  return createPortal(
+  return companionArea(
     <dialog
       ref={panel}
       className="qopenbb-journey"
@@ -165,15 +189,17 @@ function Companion(props: CompanionProps) {
         >
           <header>
             <h2 tabIndex={-1}>{root ? "Related analyses" : title(step)}</h2>
-            <button
-              onClick={() => {
-                if (page) page.revisit = true;
-                workspace.park();
-                minimize(true);
-              }}
-            >
-              Minimize
-            </button>
+            <button onClick={park}>Minimize</button>
+            {monitor && entry.selection.subject.kind === "listing" && (
+              <button
+                onClick={() => {
+                  showFollow(true);
+                  park();
+                }}
+              >
+                Monitor companions
+              </button>
+            )}
             <button onClick={finish}>Return to source</button>
           </header>
           <JourneyNavigation
@@ -222,6 +248,5 @@ function Companion(props: CompanionProps) {
         </JourneyBranchContext.Provider>
       </JourneyWorkspaceContext.Provider>
     </dialog>,
-    document.getElementById("workarea") ?? document.body,
   );
 }

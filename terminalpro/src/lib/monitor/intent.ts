@@ -97,13 +97,22 @@ export async function resolveIssuer(
     { ...pin, text: listing.ticker, role: "equities", limit: 20 },
     signal,
   );
-  // Both destination endpoints take a single FMP symbol. Ambiguous share classes cannot be routed.
-  const matches = result.candidates.filter(
-    (c) => c.kind === "listing" && c.ticker === listing.ticker,
-  );
   return (
     !signal.aborted &&
     token === getToken() &&
+    exactListing(listing, result.candidates)
+  );
+}
+
+/** Symbol-only native endpoints require one matching listing in the resolver response. */
+export function exactListing(
+  listing: Listing,
+  candidates: readonly Snapshot["observations"][number]["candidate"][],
+) {
+  const matches = candidates.filter(
+    (c) => c.kind === "listing" && c.ticker === listing.ticker,
+  );
+  return (
     matches.length === 1 &&
     JSON.stringify(matches[0]) === JSON.stringify(candidate.parse(listing))
   );

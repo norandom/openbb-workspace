@@ -14,6 +14,7 @@ import { usePersonalReplay } from "~/lib/exploration/usePersonalReplay";
 import { useAuthStore } from "~/lib/state/auth";
 import { JourneyEntryContext, journeyOpening } from "./JourneyEntryContext";
 import type { Capture } from "~/lib/exploration/journey/capture";
+import { usePublishMonitorRow } from "./MonitorFollowContext";
 import { Explore, type ExploreProps } from "./Explore";
 
 export type ExploreFrame = Pick<
@@ -217,6 +218,7 @@ export function ExploreEntry({
   captureReturn,
   label = "Explore",
 }: Entry) {
+  usePublishMonitorRow(capture, frame, source);
   const latestCapture = useRef(capture);
   latestCapture.current = capture;
   const launch = useContext(JourneyEntryContext);

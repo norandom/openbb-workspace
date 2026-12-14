@@ -30,7 +30,7 @@ function contextFailure(context: CompanyContext): string | null {
   return null;
 }
 
-function memberFailure(member: unknown, context: CompanyContext, groupId: string): string | null {
+export function companyMemberFailure(member: unknown, context: Pick<CompanyContext, "sourceKey">, groupId: string): string | null {
   if (!isRecord(member) || !isId(member.widgetId)) {
     return "A Symbol group member has no valid widget identity. Check group membership.";
   }
@@ -71,7 +71,7 @@ export function checkCompanyGroup(context: CompanyContext): GroupDecision {
   }
   const seen = new Set<string>();
   for (const member of group.members) {
-    const failure = memberFailure(member, context, group.id);
+    const failure = companyMemberFailure(member, context, group.id);
     if (failure) return blocked(failure);
     if (seen.has(member.widgetId)) return blocked("The Symbol group has duplicate members. Check its membership.");
     seen.add(member.widgetId);

@@ -9,6 +9,7 @@ import {
   type SourceRow as EvidenceRow,
 } from "~/lib/exploration/selection";
 import { type MonitorRequest, pin } from "~/lib/monitor/contract";
+import { exactListing } from "~/lib/monitor/intent";
 import { monitorTransport } from "~/lib/monitor/transport";
 import { project } from "./display";
 import { verifiedGuide } from "./guide";
@@ -151,7 +152,10 @@ export function monitorAccess(
           throw error;
         });
         if (signal.aborted) return false;
-        if (!token() || !result.candidates.some((c) => isEqual(c, candidate))) {
+        const verified = candidate.kind === "listing"
+          ? exactListing(candidate, result.candidates)
+          : result.candidates.some((c) => isEqual(c, candidate));
+        if (!token() || !verified) {
           scope.abort();
           return false;
         }

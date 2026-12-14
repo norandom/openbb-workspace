@@ -582,3 +582,209 @@ it("retains a checked derived mark after Back and Minimize and branches with its
     ["mark", inspected.binding, proof],
   );
 }, 30000);
+
+it("follows the monitor with isolated native receipts and keeps the parked MSFT branch through AAPL and pending detach", async () => {
+  const { within } = await import("@testing-library/react");
+  const { FollowMonitor, origin, resolveFixture } = await import("./follow-monitor");
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({
+    items: { desk: { data: { widgets: [origin] } } } as never,
+  });
+  const held: (() => void)[] = [];
+  let delayMSFT = true;
+  let appleNewsReads = 0;
+  const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+    if (url.endsWith("/resolve")) return resolveFixture(init);
+    const parsed = new URL(url);
+    const symbol = parsed.searchParams.get("symbol");
+    const id = parsed.pathname.endsWith("/news/company")
+      ? news
+      : parsed.pathname.endsWith("/income")
+        ? income
+        : price;
+    const body = await response(id, url).json();
+    body.results[0].symbol = symbol;
+    if (id === news) {
+      body.results[0].title = symbol + " filing";
+      if (symbol === "AAPL" && ++appleNewsReads > 1)
+        body.extra.results_metadata.__qopenbb_financial__.retrieved_at = "2026-02-01T10:01:00Z";
+    }
+    if (id === price) body.results[0].close = symbol === "AAPL" ? 37 : 17;
+    if (id !== income && symbol === "MSFT" && delayMSFT)
+      await new Promise<void>((resolve) => held.push(resolve));
+    return Response.json(body);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const write = vi.spyOn(useAppStore.getState(), "updateWidget");
+  render(<FollowMonitor />);
+  async function press(name: string) {
+    fireEvent.click(await screen.findByRole("button", { name }));
+  }
+  await press("Explore selected listing");
+  const search = await screen.findByRole("searchbox");
+  fireEvent.change(search, { target: { value: "Income" } });
+  fireEvent.keyDown(search, { key: "Enter" });
+  fireEvent.change(await screen.findByRole("spinbutton", { name: "Limit" }), {
+    target: { value: "5" },
+  });
+  await press("Confirm and open");
+  await press("Open separate current-data view");
+  await screen.findByRole("grid");
+  await press("Monitor companions");
+  const historical = within(
+    await screen.findByRole("region", { name: "Historical companion" }),
+  );
+  const articles = within(
+    screen.getByRole("region", { name: "Company News companion" }),
+  );
+  expect(held).toHaveLength(0);
+  expect(historical.getByText(/interval 1d/)).toBeVisible();
+  await press("Link current-data Historical");
+  await press("Link current-data Company News");
+  await waitFor(() => expect(held).toHaveLength(2));
+  await press("AAPL");
+  expect(await historical.findByRole("grid")).toBeVisible();
+  await waitFor(() =>
+    expect(historical.getByRole("gridcell", { name: "37" })).toBeVisible(),
+  );
+  expect(
+    await articles.findByRole("button", { name: /AAPL filing/ }),
+  ).toBeVisible();
+  expect(historical.getByRole("heading")).toHaveTextContent("AAPL");
+  await act(async () => held.splice(0).forEach((f) => f()));
+  expect(historical.queryByText("17")).toBeNull();
+  expect(articles.queryByRole("button", { name: /MSFT filing/ })).toBeNull();
+  await press("MSFT");
+  await waitFor(() => expect(held).toHaveLength(2));
+  expect(articles.queryByRole("button", { name: /AAPL filing/ })).toBeNull();
+  await press("Detach Company News");
+  expect(
+    await articles.findByRole("button", { name: /AAPL filing/ }),
+  ).toBeVisible();
+  expect(articles.getByRole("heading")).toHaveTextContent("AAPL");
+  expect(appleNewsReads).toBe(2);
+  expect(articles.getByText(/Current provider edition/)).toHaveTextContent(revision);
+  delayMSFT = false;
+  await act(async () => held.splice(0).forEach((f) => f()));
+  await waitFor(() =>
+    expect(historical.getByRole("gridcell", { name: "17" })).toBeVisible(),
+  );
+  expect(articles.queryByRole("button", { name: /MSFT filing/ })).toBeNull();
+  await press("Reopen investigation");
+  expect(
+    await screen.findByRole("heading", { name: /Income.*MSFT.*Current data/ }),
+  ).toBeVisible();
+  await press("Return to source");
+  expect(
+    screen.queryByRole("region", { name: "Monitor companions" }),
+  ).toBeNull();
+  expect(write).not.toHaveBeenCalled();
+}, 30000);
+
+it.each(["logout", "origin removal"])("disposes pending Follow work on %s", async reason => {
+  const { FollowMonitor, origin, resolveFixture } = await import("./follow-monitor");
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  const held: (() => void)[] = [];
+  let signal: AbortSignal | undefined;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/resolve")) return resolveFixture(init);
+    signal = init.signal ?? undefined;
+    await new Promise<void>(resolve => held.push(resolve));
+    return response(price, url);
+  });
+  render(<FollowMonitor />);
+  async function press(name: string) { fireEvent.click(await screen.findByRole("button", {name})); }
+  await press("Explore selected listing");
+  await press("Monitor companions");
+  await press("Link current-data Historical");
+  await waitFor(() => expect(held).toHaveLength(1));
+  act(() => {
+    if (reason === "logout") useAuthStore.setState({user: null} as never);
+    else useAppStore.setState({items: {desk: {data: { widgets: [] }}} as never});
+  });
+  expect(screen.queryByRole("region", {name:"Monitor companions"})).toBeNull();
+  expect(signal?.aborted).toBe(true);
+  await act(async () => held.forEach(f => f()));
+  expect(screen.queryByRole("grid")).toBeNull();
+});
+
+it("withholds a different listing's news and leaves a detached never-confirmed view unselected", async () => {
+  const { FollowMonitor, origin, resolveFixture } = await import("./follow-monitor");
+  const { within } = await import("@testing-library/react");
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  let queries = 0;
+  let ambiguous = false;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/resolve")) return resolveFixture(init, ambiguous);
+    queries++;
+    const body = await response(news, url).json();
+    body.results[0].symbol = "AAPL";
+    return Response.json(body);
+  });
+  render(<FollowMonitor />);
+  async function press(name: string) { fireEvent.click(await screen.findByRole("button", {name})); }
+  await press("Explore selected listing");
+  await press("Monitor companions");
+  await press("Link current-data Company News");
+  const articles = within(screen.getByRole("region", {name:"Company News companion"}));
+  expect(await articles.findByText(/response could not be verified/)).toBeVisible();
+  await press("Detach Company News");
+  expect(articles.getByRole("heading")).toHaveTextContent("Unselected");
+  ambiguous = true;
+  await press("AAPL");
+  await press("Link current-data Historical");
+  await waitFor(() => expect(screen.getByRole("region", {name:"Historical companion"})).toHaveTextContent("Waiting for a verified monitor listing"));
+  expect(queries).toBe(1);
+  expect(articles.queryByText(/Quarterly filing/)).toBeNull();
+});
+
+it.each(["denied", "pending"])("purges revoked native News when the next member request is %s at detach", async next => {
+  const { FollowMonitor, origin, resolveFixture } = await import("./follow-monitor");
+  const { within } = await import("@testing-library/react");
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  const reply = Promise.withResolvers<Response>();
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/resolve")) return resolveFixture(init);
+    const symbol = new URL(url).searchParams.get("symbol")!;
+    calls.push(symbol);
+    if (calls.length === 1) return response(news, url);
+    if (symbol === "AAPL" && next === "pending") return reply.promise;
+    return new Response(null, {status: 403});
+  });
+  render(<FollowMonitor />);
+  async function press(name: string) { fireEvent.click(await screen.findByRole("button", {name})); }
+  await press("Explore selected listing");
+  await press("Monitor companions");
+  await press("Link current-data Company News");
+  const articles = within(screen.getByRole("region", {name:"Company News companion"}));
+  expect(await articles.findByRole("button", {name:/Quarterly filing/})).toBeVisible();
+  await press("AAPL");
+  await waitFor(() => expect(calls).toEqual(["MSFT","AAPL"]));
+  if (next === "denied") await articles.findByText(/Access to these observations is unavailable/);
+  await press("Detach Company News");
+  if (next === "pending") await waitFor(() => expect(calls).toEqual(["MSFT","AAPL","MSFT"]));
+  await act(async () => reply.resolve(new Response(null, {status:403})));
+  await waitFor(() => expect(articles.queryByText("Checking retained selection…")).toBeNull());
+  expect(articles.getByRole("heading")).toHaveTextContent("Unselected");
+  expect(articles.queryByRole("button", {name:/Quarterly filing/})).toBeNull();
+});
