@@ -1,4 +1,5 @@
 import { useAdmission } from "./JourneyAdmission";
+import { JourneySave } from "./JourneySave";
 import {
   lazy,
   Suspense,
@@ -189,6 +190,7 @@ function Companion(props: CompanionProps) {
         >
           <header>
             <h2 tabIndex={-1}>{root ? "Related analyses" : title(step)}</h2>
+            <JourneySave entry={independent} workspace={workspace} readContext={readContext} />
             <button onClick={park}>Minimize</button>
             {monitor && entry.selection.subject.kind === "listing" && (
               <button

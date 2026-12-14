@@ -176,7 +176,7 @@ it("opens the inspected AAPL index mark with MSFT as the return benchmark", asyn
     })),
   );
   const projection = project(data, "native", query);
-  resolve.mockResolvedValue({ candidates: data.observations.map((o) => o.candidate) });
+  resolve.mockResolvedValue({ candidates: [...new Map(data.observations.map(o => [o.candidate.key, o.candidate])).values()] });
   function Chart() {
     const history = useHistory(
       projection,

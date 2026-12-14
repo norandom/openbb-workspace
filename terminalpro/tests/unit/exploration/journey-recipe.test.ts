@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { acquireReplay } from "~/components/General/Table/Chart/JourneyReplay";
 import { seriesKey } from "~/lib/exploration/alignment";
 import { createHistory } from "~/lib/exploration/journey/history";
 import {
@@ -455,4 +456,276 @@ it.each([
       { ...dates, end: "2025-03-01" },
     ),
   ).toBe(false);
+});
+
+it("reads the private widget through the versioned reader, rejecting malformed v2 data", async () => {
+  const { readPersonalRecipe } = await import("~/lib/exploration/personalRecipe");
+  expect(readPersonalRecipe(saved())).toEqual(saved());
+  expect(() => readPersonalRecipe({ ...saved(), rows: [] })).toThrow();
+});
+
+it("ties a historical holding step to the parent observation stamp and selected keys", () => {
+  const copy = saved();
+  const [income, chart] = copy.steps;
+  const holding = {
+    ...chart,
+    destination: "equity_fundamental_ratios_fmp_obb",
+    evidenceFrom: income.id,
+    inputs: { ...chart.inputs, cutoff: period.end },
+  };
+  const decode = (step: typeof holding) =>
+    decodeJourney({ ...copy, steps: [income, step] }).ok;
+  expect(decode(holding)).toBe(true);
+  expect(
+    decode({ ...holding, stamp: { ...holding.stamp, digest: "f".repeat(64) } }),
+  ).toBe(false);
+  expect(decode({ ...holding, evidenceFrom: holding.id })).toBe(false);
+  expect(decode({ ...holding, field: "unrelated" })).toBe(false);
+  expect(decode({ ...holding, selectionKeys: ["other"] })).toBe(false);
+});
+
+it("reopens a historical holding after verifying the parent without requesting historical native values", async () => {
+  const source = await import("~/components/General/Table/Chart/journeyReplayEvidence");
+  const access = await import("~/components/General/Table/Chart/journeyReplayAccess");
+  const copy = saved();
+  const [income, chart] = copy.steps;
+  const holding = {
+    ...chart,
+    destination: "equity_fundamental_ratios_fmp_obb" as const,
+    evidenceFrom: income.id,
+    inputs: { ...chart.inputs, cutoff: period.end },
+  };
+  const recipe = { ...copy, steps: [income, holding] };
+  const read = vi.spyOn(source, "sourceEvidence").mockResolvedValue({
+    digest: income.stamp.digest,
+    revision: income.stamp.revision,
+    view: { rows: [] } as never,
+  });
+  const grant = vi.spyOn(access, "replayAccess").mockReturnValue({
+    context: {
+      catalog: [{ id: holding.destination, revision: "valid", available: true }],
+    },
+  } as never);
+  try {
+    expect(
+      await acquireReplay(recipe, holding, new Map(), new AbortController()),
+    ).toEqual({ withheld: true });
+    expect(read.mock.calls.map((call) => call[1].id)).toEqual([income.id]);
+    grant.mockReturnValue(undefined);
+    await expect(
+      acquireReplay(recipe, holding, new Map(), new AbortController()),
+    ).rejects.toThrow("unavailable");
+  } finally {
+    read.mockRestore();
+    grant.mockRestore();
+  }
+});
+
+it("accepts the exact reviewed receipt when the provider timestamps each request", async () => {
+  const source = await import("~/components/General/Table/Chart/journeyReplayEvidence");
+  const copy = saved();
+  const root = copy.steps[0];
+  const receipts = new Map();
+  let requests = 0;
+  const read = vi.spyOn(source, "sourceEvidence").mockImplementation(async () => ({
+    digest: "b".repeat(64),
+    revision: String(++requests),
+  }));
+  try {
+    const first = await acquireReplay(
+      copy,
+      root,
+      new Map(),
+      new AbortController(),
+      receipts,
+    );
+    const review = first.review!;
+    const confirmed = await acquireReplay(
+      copy,
+      root,
+      new Map([[root.id, review.edition]]),
+      new AbortController(),
+      receipts,
+    );
+    expect(confirmed.current?.revision).toBe("1");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await acquireReplay(
+          copy,
+          root,
+          new Map([[root.id, review.edition]]),
+          new AbortController(),
+        )
+      ).review?.edition.revision,
+    ).toBe("2");
+  } finally {
+    read.mockRestore();
+  }
+});
+
+it("saves a cutoff-bearing local editor as selected observations", async () => {
+  const { savedWorkspace } = await import(
+    "~/components/General/Table/Chart/JourneySave"
+  );
+  const view = { rows: [{ ref: row, amount: "9", sourceLink: "#row" }] };
+  const recipe = await savedWorkspace(
+    { ...context, frame: { selection: view } } as never,
+    {
+      readTree: () => tree,
+      pages: new Map([
+        [
+          "chart",
+          { view, plan: { inputs: { cutoff: period.end } }, separateCurrent: false },
+        ],
+      ]),
+    } as never,
+  );
+  expect(recipe.steps[1].evidenceFrom).toBeUndefined();
+  expect(recipe.steps[1].stamp.digest).toBe(await journeyRowsDigest(view.rows));
+});
+
+it("checks origin ownership against the current dashboard before reading the widget", async () => {
+  const { freshOrigin } = await import(
+    "~/components/General/Table/Chart/journeyReplayAccess"
+  );
+  const { useAppStore } = await import("~/lib/state/app");
+  const { useAuthStore } = await import("~/lib/state/auth");
+  const { useBackendConnectorStore } = await import("~/lib/state/backendConnector");
+  const api = await import("~/api/dashboard.api");
+  const recipe = saved();
+  const data = {
+    widgets: [{ id: origin.widget, widgetId: source.widget, sourceId: "backend" }],
+  };
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({
+    apiSources: [
+      { id: "backend", widgets: { [source.widget]: { widgetId: source.widget } } },
+    ] as never,
+  });
+  useAppStore.setState({ items: { [origin.dashboard]: { data } } as never });
+  const owned = vi.spyOn(api, "getOwnedDashboards");
+  const check = () => freshOrigin(recipe, new AbortController().signal);
+  try {
+    owned.mockResolvedValue({ owned: {} } as never);
+    expect(await check()).toBeUndefined();
+    const record = {
+      creator: true,
+      is_shared: true,
+      content: { index: origin.dashboard, data },
+    };
+    owned.mockResolvedValue({
+      owned: { [origin.dashboard]: { ...record, creator: false } },
+    } as never);
+    expect(await check()).toBeUndefined();
+    owned.mockResolvedValue({ owned: { [origin.dashboard]: record } } as never);
+    expect(await check()).toEqual(data);
+    owned.mockResolvedValue({
+      owned: { [origin.dashboard]: { ...record, is_shared: false } },
+    } as never);
+    expect(await check()).toEqual(data);
+  } finally {
+    owned.mockRestore();
+  }
+});
+
+it("requires a current provider or exchange-qualified identifier on independent listing replay", async () => {
+  const { listingMatches } = await import(
+    "~/components/General/Table/Chart/journeyReplayEvidence"
+  );
+  const current = {
+    provider: "fmp",
+    ticker: "MSFT",
+    identifier: "MSFT",
+    exchange: "NASDAQ",
+    key: "fmp:NASDAQ:MSFT:USD:common",
+  };
+  for (const listingId of [
+    current.key,
+    "MSFT",
+    '["fmp","NASDAQ","MSFT"]',
+    "fmp:NASDAQ:MSFT",
+    "fmp:MSFT:NASDAQ",
+    "fmp:symbol:MSFT:exchange:NASDAQ",
+  ])
+    expect(listingMatches({ ...mark.subject, listingId }, current)).toBe(true);
+  for (const listingId of [
+    "opaque-unrelated",
+    "fmp:NASDAQ:MSFT:EUR:common",
+    "fmp:MSFT:NYSE",
+  ])
+    expect(listingMatches({ ...mark.subject, listingId }, current)).toBe(false);
+  expect(
+    listingMatches(
+      { ...mark.subject, listingId: "MSFT" },
+      { ...current, exchange: "NYSE" },
+    ),
+  ).toBe(false);
+});
+
+it("withholds a FRED origin whose current declaration no longer has the verified endpoint", async () => {
+  const { sourceEvidence } = await import(
+    "~/components/General/Table/Chart/journeyReplayEvidence"
+  );
+  const access = await import("~/components/General/Table/Chart/journeyReplayAccess");
+  const reader = await import("~/components/General/Table/fredExploration");
+  const id = "economy_fred_series_fred_obb";
+  const recipe = saved();
+  const data = {
+    ...recipe,
+    source: {
+      widget: id,
+      symbol: "DFII10",
+      start: null,
+      end: null,
+      cutoff: "2025-01-01",
+    },
+  } as const;
+  const step = { ...recipe.steps[0], destination: id } as const;
+  const fresh = vi
+    .spyOn(access, "freshOrigin")
+    .mockResolvedValue({ widgets: [] } as never);
+  const grant = vi.spyOn(access, "replayAccess").mockReturnValue({
+    source: { id: "backend", url: window.location.origin + "/data" },
+    originAvailable: true,
+    context: { catalog: [{ id, available: true, revision: "", parameters: [] }] },
+  } as never);
+  const fetcher = vi.spyOn(reader, "acquire");
+  try {
+    await expect(sourceEvidence(data, step, new AbortController())).rejects.toThrow(
+      "unavailable",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  } finally {
+    fresh.mockRestore();
+    grant.mockRestore();
+    fetcher.mockRestore();
+  }
+});
+
+it("rebinds saved columns only to one matching financial series across editions", async () => {
+  const { replaySettings } = await import(
+    "~/components/General/Table/Chart/journeyReplaySettings"
+  );
+  const current = { ...row, revision: "2026-03-02T00:00:00Z" };
+  const view = (refs: (typeof current)[]) =>
+    ({ rows: refs.map((ref) => ({ ref })) }) as never;
+  const key = seriesKey(current);
+  expect(replaySettings(snapshot, view([current]))).toMatchObject({
+    axes: { x: "period", y: [key] },
+    filters: [{ column: key }],
+    focus: {
+      kind: "control",
+      key: JSON.stringify(["gridcell", "income", 0, row.rowId, key]),
+    },
+  });
+  expect(
+    replaySettings(snapshot, view([{ ...current, unit: "different" }])),
+  ).toBeUndefined();
+  expect(
+    replaySettings(
+      snapshot,
+      view([current, { ...current, revision: "2026-03-03T00:00:00Z" }]),
+    ),
+  ).toBeUndefined();
 });

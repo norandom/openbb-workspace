@@ -67,8 +67,8 @@ export function JourneyEditorActions({
     workspace.page?.nativeOwner,
     links.inspectedAs === "row" ? null : links.inspection,
   );
-  if (!source) return null;
+  if (!source || !branch) return null;
   return (
-    <button onClick={() => branch?.(source)}>Explore selected observations</button>
+    <button onClick={() => branch(source)}>Explore selected observations</button>
   );
 }

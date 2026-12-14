@@ -93,6 +93,7 @@ function JourneyGrid({
       <Table>
         <div
           data-journey-grid={binding.widget.id}
+          role="region"
           aria-label={binding.widget.name}
           style={{ height: 320 }}
         >

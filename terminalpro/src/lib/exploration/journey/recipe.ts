@@ -1,9 +1,10 @@
+import isEqual from "lodash.isequal";
 import { z } from "zod";
 import { seriesKey } from "../alignment";
 import { origin, source } from "../recipe";
 import { fingerprint } from "../recipeFields";
 import type { SourceRow } from "../selection";
-import { fred, income, news, price, ratios } from "./mappings";
+import { fred, income, isNative, news, price, ratios } from "./mappings";
 import { matchesEvidence } from "./recipeIdentity";
 import {
   dataset,
@@ -107,6 +108,7 @@ const stepSchema = z.strictObject({
   inputs,
   selectionKeys: keys,
   stamp,
+  evidenceFrom: identifier.optional(),
   selectionOrigin: z.enum(["watchlist-row", "table-row", "mark", "range"]),
 });
 const schema = z.strictObject({
@@ -163,6 +165,22 @@ function matchesOrigin(root: SavedStep, source: SavedTree["source"]) {
   );
 }
 
+function verifiedStep(step: SavedStep, steps: Map<string, SavedStep>) {
+  if (!step.evidenceFrom) return matchesEvidence(step);
+  const parent = steps.get(step.evidenceFrom);
+  return (
+    !!parent &&
+    parent.id === step.parentId &&
+    !parent.evidenceFrom &&
+    isNative(step.destination) &&
+    !!step.inputs.cutoff &&
+    isEqual(parent.stamp, step.stamp) &&
+    isEqual(parent.selectionKeys, step.selectionKeys) &&
+    isEqual(parent.period, step.period) &&
+    parent.field === step.field &&
+    (isEqual(parent.subject, step.subject) || isEqual(step.inputs.proxy, step.subject))
+  );
+}
 function validTree(tree: SavedTree) {
   const steps = new Map(tree.steps.map((s) => [s.id, s]));
   const root = steps.get(tree.rootId);
@@ -178,7 +196,7 @@ function validTree(tree: SavedTree) {
   for (const step of steps.values()) {
     if (
       !validSettings(step) ||
-      !matchesEvidence(step) ||
+      !verifiedStep(step, steps) ||
       (step.preferredChildId !== null &&
         steps.get(step.preferredChildId)?.parentId !== step.id)
     )
@@ -261,10 +279,14 @@ export function encodeJourney(
   context: JourneySaveContext,
 ): Result<SavedTree> {
   if (tree.steps.size > 128) return invalid;
-  const steps = [];
+  const steps: unknown[] = [];
   for (const [id, step] of tree.steps) {
     if (step.id !== id) return invalid;
-    steps.push(persistStep(step, context.digests.get(id)));
+    const evidenceFrom = context.holdings?.get(id);
+    steps.push({
+      ...persistStep(step, context.digests.get(id)),
+      ...(evidenceFrom && { evidenceFrom }),
+    });
   }
   return decodeJourney({
     version: 2,

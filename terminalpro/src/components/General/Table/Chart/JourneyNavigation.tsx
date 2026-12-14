@@ -87,6 +87,7 @@ export function useJourneyLocation(
   workspace: JourneyWorkspace,
   panel: RefObject<HTMLDialogElement>,
   minimized: boolean,
+  edition?: string,
 ) {
   const last = useRef("");
   const { step, location } = workspace;
@@ -146,5 +147,5 @@ export function useJourneyLocation(
       el.removeEventListener("focusin", focused);
       location.current = undefined;
     };
-  }, [step.id, minimized, panel, location]);
+  }, [step.id, minimized, panel, location, edition]);
 }

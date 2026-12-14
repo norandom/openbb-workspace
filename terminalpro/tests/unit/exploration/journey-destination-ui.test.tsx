@@ -317,9 +317,60 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
   useBackendConnectorStore.setState({ apiSources: [source] });
   useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  const desk = crypto.randomUUID();
+  const root = {
+    isRoot: true,
+    isFolder: true,
+    index: crypto.randomUUID(),
+    children: [],
+    data: { name: "root" },
+  };
+  const remote: Record<string, any> = {
+    [root.index]: { creator: true, is_shared: false, content: root },
+  };
+  useAppStore.setState({
+    items: { [root.index]: root, [desk]: { data: { widgets: [origin] } } } as never,
+  });
+  const dashboardApi = await import("~/api/dashboard.api");
+  vi.spyOn(dashboardApi, "getOwnedDashboards").mockImplementation(
+    async () => ({ owned: structuredClone(remote) }) as never,
+  );
+  let lostAcknowledgement = true;
+  const post = vi
+    .spyOn(dashboardApi, "postDashboards")
+    .mockImplementation(async (items) => {
+      for (const [id, item] of Object.entries(items))
+        remote[id] = { creator: true, is_shared: false, content: item };
+      if (lostAcknowledgement) {
+        lostAcknowledgement = false;
+        throw Error("Confirmation interrupted.");
+      }
+      return { success: true } as never;
+    });
   const keyboard = userEvent.setup();
   let changed = false;
   const fetcher = vi.fn(async (url: string) => {
+    if (url.endsWith("/resolve"))
+      return Response.json({
+        schema_version: "monitor-v1",
+        guide_sha256:
+          "6f97f8128606b7e8d2eb82da5992c9766a1e6eefe9039ae63c8423dac539c108",
+        candidates: [
+          {
+            kind: "listing",
+            provider: "fmp",
+            key: "fmp:NASDAQ:MSFT:USD:common",
+            identifier: "MSFT",
+            ticker: "MSFT",
+            issuer: "Microsoft",
+            exchange: "NASDAQ",
+            currency: "USD",
+            instrument_type: "stock",
+            share_class: "common",
+            exposure: "equity",
+          },
+        ],
+      });
     const id = url.includes("ratios") ? ratios : income;
     const value = response(id, String(url));
     if (id !== income) return value;
@@ -335,7 +386,10 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
       fiscal_year: 2024,
     });
     body.results.push({ ...body.results[0], period_ending: prior, revenue: 3 });
-    if (changed) body.results[0].revenue += 1000;
+    if (changed) {
+      body.results[0].revenue += 1000;
+      meta.retrieved_at = "2026-02-02T10:00:00Z";
+    }
     return Response.json(body);
   });
   vi.stubGlobal("fetch", fetcher);
@@ -348,18 +402,28 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     selection: opening,
     focus: { kind: "heading" },
     readOpening: () => opening,
-    source: { widget: origin.widgetId },
-    origin: { dashboard: "desk", tab: "equities", widget: "monitor" },
+    source: {
+      widget: origin.widgetId,
+      role: "equities",
+      instrument: mark.subject.listingId,
+      comparison: null,
+      start: day,
+      end: day,
+      cutoff: day,
+    },
+    origin: { dashboard: desk, tab: "equities", widget: "monitor" },
     trigger: document.createElement("button"),
     restore: vi.fn(),
     frame: {
-      selection: { rows: [] },
+      selection: {
+        rows: mark.rows.map((ref) => ({ ref, amount: "9", sourceLink: "#origin" })),
+      },
       research: { signal: new AbortController().signal, authorize: async () => true },
     },
   } as unknown as JourneyEntry;
-  render(
+  const mounted = render(
     <WidgetContext.Provider
-      value={{ widget: origin, activeDashboardId: "desk" } as never}
+      value={{ widget: origin, activeDashboardId: desk } as never}
     >
       <Session entry={entry} close={vi.fn()} />
     </WidgetContext.Provider>,
@@ -454,6 +518,21 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   expect(await screen.findByRole("grid")).toBeVisible();
   await press(/Switch to Chart editor/);
   expect(await screen.findByLabelText("start")).toHaveValue("2020-01-01");
+  await press("Save personal investigation");
+  expect(await screen.findByText("Confirmation interrupted.")).toBeVisible();
+  expect(screen.getByLabelText("start")).toHaveValue("2020-01-01");
+  await press("Save personal investigation");
+  const link = await screen.findByRole("link", { name: "Open personal copy" });
+  const id = link.getAttribute("href")!.split("/").pop()!;
+  const persisted = remote[id].content.data.widgets[0];
+  const recipe = persisted.storage.investigation;
+  expect(recipe.version).toBe(2);
+  expect(recipe.steps).toHaveLength(6);
+  expect(
+    recipe.steps.find((s: any) => s.id === recipe.activeId).snapshot,
+  ).toMatchObject({ chart: "groupedBar", window: { start: "2020-01-01" } });
+  expect(JSON.stringify(recipe)).not.toContain('"rows"');
+  expect(post).toHaveBeenCalledTimes(1);
   await press("Forward");
   expect(
     await screen.findByRole("table", { name: "Selected source observations" }),
@@ -468,6 +547,48 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   await press(/Revisit Chart editor/);
   expect(await screen.findByText(/Source observations changed/)).toBeVisible();
   expect(screen.queryByLabelText("start")).toBeNull();
+  mounted.unmount();
+  useAuthStore.setState({ user: { uuid: "owner", token: "fresh" } as never });
+  const { ExploreCopy } = await import("~/components/General/Table/Chart/ExploreCopy");
+  const { MemoryRouter } = await import("react-router-dom");
+  const { TabContext } = await import("~/lib/contexts/TabContext");
+  render(
+    <MemoryRouter>
+      <TabContext.Provider value={{ tabId: id } as never}>
+        <WidgetContext.Provider value={{ widget: persisted } as never}>
+          <ExploreCopy />
+        </WidgetContext.Provider>
+      </TabContext.Provider>
+    </MemoryRouter>,
+  );
+  await press("Reopen investigation");
+  await press("Use reviewed observations");
+  await press("Use reviewed observations");
+  expect(await screen.findByLabelText("start")).toHaveValue("2020-01-01");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Grouped Bar. Selected" })).toBeVisible(),
+  );
+  await waitFor(() => expect(screen.getByTestId("projected-series")).toHaveTextContent("1007"));
+  expect(screen.queryByRole("button", { name: "Monitor companions" })).toBeNull();
+  expect(screen.queryByRole("button", {name:"Explore selected observations"})).toBeNull();
+  act(() =>
+    useBackendConnectorStore.setState({
+      apiSources: [
+        {
+          ...source,
+          widgets: {
+            ...source.widgets,
+            [income]: { ...widgets[income], disabled: true },
+          },
+        },
+      ],
+    }),
+  );
+  expect(
+    await screen.findByText("This investigation step is unavailable."),
+  ).toBeVisible();
+  await press(/Switch to equity_fundamental_ratios/);
+  expect(await screen.findByRole("grid")).toBeVisible();
 }, 30000);
 
 it("retains a checked derived mark after Back and Minimize and branches with its proof", async () => {
@@ -803,4 +924,27 @@ it.each(["denied", "pending"])("purges revoked native News when the next member 
   await waitFor(() => expect(articles.queryByText("Checking retained selection…")).toBeNull());
   expect(articles.getByRole("heading")).toHaveTextContent("Unselected");
   expect(articles.queryByRole("button", {name:/Quarterly filing/})).toBeNull();
+});
+
+it("opens a private version 1 widget at its original dashboard after a new login and refuses a shared record", async () => {
+  const { ExploreCopy } = await import("~/components/General/Table/Chart/ExploreCopy");
+  const { MemoryRouter, useLocation } = await import("react-router-dom");
+  const { TabContext } = await import("~/lib/contexts/TabContext");
+  const api = await import("~/api/dashboard.api");
+  const dashboard = crypto.randomUUID(), id = crypto.randomUUID();
+  const recipe = {version:1, origin:{dashboard,tab:"Income",widget:"source"},source:{widget:fred,symbol:"DFII10",start:null,end:null,cutoff:day},chart:{family:"line",columns:["period","b".repeat(64)],filters:[]},coverage:{digest:"a".repeat(64),count:1,start:day,end:day}};
+  const widget = {widgetId:"qopenbb_personal_investigation",storage:{investigation:recipe}};
+  const item = {creator:true,is_shared:true,content:{index:id,data:{type:"custom",widgets:[widget]}}};
+  vi.spyOn(api,"getOwnedDashboards").mockImplementation(async()=>({owned:{[id]:item}}) as never);
+  useAuthStore.setState({user:{uuid:"owner",token:"fresh"} as never});
+  function Location() {
+    const location = useLocation();
+    return <output data-testid="destination">{JSON.stringify([location.pathname,location.search,location.state])}</output>;
+  }
+  render(<MemoryRouter><TabContext.Provider value={{tabId:id} as never}><WidgetContext.Provider value={{widget} as never}><ExploreCopy/><Location/></WidgetContext.Provider></TabContext.Provider></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button",{name:"Reopen investigation"}));
+  expect(await screen.findByRole("alert")).toHaveTextContent("unavailable");
+  item.is_shared=false;
+  fireEvent.click(screen.getByRole("button",{name:"Reopen investigation"}));
+  await waitFor(()=>expect(screen.getByTestId("destination")).toHaveTextContent(JSON.stringify([`/app/${dashboard}`,"?tab=Income",{personal:id,widget:"source"}])));
 });

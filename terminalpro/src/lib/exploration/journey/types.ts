@@ -182,6 +182,7 @@ export type FollowRequest = FollowEvent &
 
 export type SavedStep = Branch &
   Readonly<{
+    evidenceFrom?: string;
     selectionOrigin: Selection["origin"];
     subject: Subject;
     field: string;
@@ -192,7 +193,7 @@ export type SavedStep = Branch &
   }>;
 export type JourneyLocator = Pick<InvestigationRecipe, "origin" | "source">;
 export type JourneySaveContext = JourneyLocator &
-  Readonly<{ digests: ReadonlyMap<string, string> }>;
+  Readonly<{ digests: ReadonlyMap<string, string>; holdings?: ReadonlyMap<string, string> }>;
 export type SavedTree = JourneyLocator &
   Readonly<{
     version: 2;

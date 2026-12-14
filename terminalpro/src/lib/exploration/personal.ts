@@ -5,7 +5,8 @@ import { type Item, useAppStore } from "~/lib/state/app";
 import { useAuthStore } from "~/lib/state/auth";
 import type { SharedItem } from "~/lib/state/sharedApp";
 import { getGridData } from "~/lib/utils/app";
-import { type InvestigationRecipe, PERSONAL_WIDGET, readRecipe } from "./recipe";
+import { PERSONAL_WIDGET } from "./recipe";
+import { readPersonalRecipe, type PersonalRecipe } from "./personalRecipe";
 
 async function owned() {
   const result = (await getOwnedDashboards()) as unknown as {
@@ -38,7 +39,7 @@ function ownedRecipe(items: Record<string, SharedItem>, id: string) {
     widgets[0].widgetId !== PERSONAL_WIDGET
   )
     throw new Error("This personal investigation is unavailable.");
-  return readRecipe(widgets[0].storage?.investigation);
+  return readPersonalRecipe(widgets[0].storage?.investigation);
 }
 
 export async function loadPersonal(id: string, signal: AbortSignal) {
@@ -50,7 +51,7 @@ export async function loadPersonal(id: string, signal: AbortSignal) {
 }
 
 export function newPersonal(
-  recipe: InvestigationRecipe,
+  recipe: PersonalRecipe,
   parentId: string,
   id: string,
   widgetId: string,
@@ -63,7 +64,7 @@ export function newPersonal(
     innerTab: "",
     params: [],
     disableRetrievalForCopilot: true,
-    storage: { investigation: readRecipe(recipe) },
+    storage: { investigation: readPersonalRecipe(recipe) },
   };
   return {
     index: id,
@@ -96,7 +97,7 @@ function verifyRoot(items: Record<string, SharedItem>) {
 }
 
 type CreateRequest = {
-  recipe: InvestigationRecipe;
+  recipe: PersonalRecipe;
   id: string;
   widgetId: string;
   signal: AbortSignal;

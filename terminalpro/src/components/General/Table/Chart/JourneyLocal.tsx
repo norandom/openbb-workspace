@@ -57,18 +57,18 @@ function EvidenceSelection({
     </>
   );
 }
-function LocalContent({
+export function LocalContent({
   view,
-  props,
+  plan,
 }: {
   view: SelectionView;
-  props: JourneyDestinationProps;
+  plan: Pick<JourneyDestinationProps["plan"], "destination">;
 }) {
   const workspace = useJourneyWorkspace()!;
   const next = useJourneyBranch();
   const { step, page } = workspace;
   const window = step.snapshot.window;
-  const local = props.plan.destination;
+  const local = plan.destination;
   const rows = useMemo(
     () =>
       view.rows.filter(
@@ -95,7 +95,7 @@ function LocalContent({
     return (
       source && (
         <>
-          <button onClick={() => next?.(source)}>Explore selected observations</button>
+          {next && <button onClick={() => next(source)}>Explore selected observations</button>}
           <BranchRowExport view={source.view} />
         </>
       )
@@ -230,7 +230,7 @@ export function JourneyLocal(props: JourneyDestinationProps) {
     return <p role="alert">Access to this destination is unavailable.</p>;
   let content: ReactNode = (
     <JourneyExport {...props} view={page.view}>
-      <LocalContent props={props} view={page.view} />
+      <LocalContent plan={props.plan} view={page.view} />
     </JourneyExport>
   );
   if (page.nativeOwner) {

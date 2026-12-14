@@ -10,6 +10,8 @@ import type {
   FocusTarget,
   Selection,
   Snapshot,
+  SavedTree,
+  Tree,
 } from "~/lib/exploration/journey/types";
 import type { Inspection, SelectionView } from "~/lib/exploration/selection";
 import type { JourneyEntry } from "./JourneyEntryContext";
@@ -51,8 +53,23 @@ function openingTree(entry: JourneyEntry) {
     snapshot: openingSnapshot(entry.selection, entry.focus),
   });
 }
-export function useJourneyState(entry: JourneyEntry) {
-  const [tree, setTree] = useState(() => openingTree(entry));
+function restoredTree(saved: SavedTree): Tree {
+  return {
+    activeId: saved.activeId,
+    rootId: saved.rootId,
+    steps: new Map(
+      saved.steps.map((step) => {
+        const stamp = { ...step.stamp, rows: [] };
+        const selection = { ...step, origin: step.selectionOrigin, stamp, rows: [] };
+        return [step.id, { ...step, selection, stamp }];
+      }),
+    ),
+  };
+}
+export function useJourneyState(entry: JourneyEntry | SavedTree) {
+  const [tree, setTree] = useState(() =>
+    "version" in entry ? restoredTree(entry) : openingTree(entry),
+  );
   const pages = useRef(new Map<string, JourneyPage>()).current;
   const capture = useRef<() => Partial<Snapshot>>();
   const location = useRef<() => Partial<Snapshot>>();
@@ -107,6 +124,15 @@ export function useJourneyState(entry: JourneyEntry) {
     if (!page) return;
     if (receipt.status === "documents") page.document = receipt;
     else page.receipt = receipt;
+    // Observed cadence describes a receipt. Keep the native query controls for replay.
+    selected = {
+      ...selected,
+      inputs: {
+        ...selected.inputs,
+        ...page.plan.inputs,
+        cutoff: selected.stamp.cutoff,
+      },
+    };
     const steps = new Map(tree.steps);
     steps.set(step.id, {
       ...step,

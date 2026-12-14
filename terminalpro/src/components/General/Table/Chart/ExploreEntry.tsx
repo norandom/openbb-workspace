@@ -54,6 +54,7 @@ function useSaved(enabled: boolean) {
     const scope = new AbortController();
     loadPersonal(target, scope.signal)
       .then((recipe) => {
+        if (recipe.version !== 1) return;
         if (!isEqual(recipe.origin, { dashboard, tab, widget }))
           throw new Error("The saved source link has changed.");
         if (!scope.signal.aborted) set({ target, user, recipe });
