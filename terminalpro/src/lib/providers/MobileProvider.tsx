@@ -15,21 +15,24 @@ interface MobileProps {
 interface MobileState extends MobileProps {
   setMobileNavigationDrawer: (value: boolean) => void;
   setMobileCopilotDrawer: (value: boolean) => void;
+  toggleMobileCopilotDrawer: () => void;
   resetMobileDrawers: () => void;
   getMobileState: () => MobileProps;
   setIsMobile: (value: boolean) => void;
 }
 
-const createMobileStore = () => {
+const createMobileStore = (isMobile: boolean) => {
   return createWithEqualityFn<MobileState>()(
     subscribeWithSelector((set, get) => ({
       mobileNavigationDrawer: false,
       mobileCopilotDrawer: false,
-      isMobile: false,
+      isMobile,
       setMobileNavigationDrawer: (value: boolean) =>
         set(() => ({ mobileNavigationDrawer: value })),
       setMobileCopilotDrawer: (value: boolean) =>
         set(() => ({ mobileCopilotDrawer: value })),
+      toggleMobileCopilotDrawer: () =>
+        set((state) => ({ mobileCopilotDrawer: !state.mobileCopilotDrawer })),
       resetMobileDrawers: () =>
         set(() => ({ mobileNavigationDrawer: false, mobileCopilotDrawer: false })),
       getMobileState: () => {
@@ -60,12 +63,12 @@ export function useMobile<T>(
 export const MobileProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const isMobile = useIsMobile();
   const storeRef = useRef<MobileStore>();
   if (!storeRef.current) {
-    storeRef.current = createMobileStore();
+    storeRef.current = createMobileStore(isMobile);
   }
 
-  const isMobile = useIsMobile();
   const pathname = useLocation()?.pathname;
 
   useEffect(() => {

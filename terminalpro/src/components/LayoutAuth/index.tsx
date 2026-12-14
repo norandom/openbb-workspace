@@ -16,7 +16,6 @@ import {
 } from "react-router-dom";
 import useAuthKeyPresses from "~/hooks/useAuthKeyPresses";
 import { usePrivateRoute } from "~/hooks/usePrivateRoute";
-import { TickersProvider } from "~/lib/contexts/CachedTickers";
 import { MobileProvider, useMobile } from "~/lib/providers/MobileProvider";
 import { useShallowAppStore } from "~/lib/state/app";
 import { useShallowAuthStore } from "~/lib/state/auth";
@@ -30,14 +29,8 @@ import {
 import { isTabPath } from "~/lib/utils/utils";
 import { FileProvider } from "../DataConnectors/FileProvider";
 import { DataConnectorProvider } from "../DataConnectors/Providers/DataConnectorProvider";
-import { ResizablePanelGroup } from "../ui/Resizable";
-import { MobileCenterPanel } from "./AppLayout/CenterPanel";
-import { CombinedCenterRightPanel } from "./AppLayout/CombinedCenterRightPanel";
-import { LeftSidePanel, MobileLeftSidePanel } from "./AppLayout/LeftSidePanel";
-import { MobileRightSidePanel } from "./AppLayout/RightSidePanel";
-import BottomTabBar from "./Mobile/BottomTabBar";
+import { WorkspaceLayout } from "./WorkspaceLayout";
 import NoItems from "./NoItems";
-import OuterComponents from "./OuterComponents";
 import useSyncChats from "./useSyncChats";
 import useSyncItems from "./useSyncItems";
 
@@ -81,7 +74,10 @@ function useQueuedRefresh() {
 
 function useLogUser() {
   usePrivateRoute(false);
-  useAuthKeyPresses();
+  const mobileCopilot = useMobile((s) =>
+    s.isMobile ? s.toggleMobileCopilotDrawer : undefined,
+  );
+  useAuthKeyPresses(mobileCopilot);
   UNSAFE_useScrollRestoration();
   useSyncChats();
   const posthog = usePostHog();
@@ -177,74 +173,14 @@ function useLoad() {
   useQueuedRefresh();
 }
 
-type LayoutProps = {
-  children?: ReactNode;
-};
-
-const LayoutMobile = (props: LayoutProps) => {
-  const { children } = props;
-
-  return (
-    <TickersProvider>
-      <div className="flex flex-col bg-surface-page h-dvh" id="app-layout">
-        <div className="relative flex-1 overflow-y-auto pb-14">
-          <OuterComponents />
-          <MobileLeftSidePanel />
-          <MobileCenterPanel>{children}</MobileCenterPanel>
-          <MobileRightSidePanel />
-        </div>
-        <BottomTabBar />
-      </div>
-    </TickersProvider>
-  );
-};
-
-const LayoutDesktop = memo((props: LayoutProps) => {
-  const { children } = props;
-  const combinedPanelMemo = useMemo(
-    () => (
-      <CombinedCenterRightPanel key="combined-center-right-panel">
-        {children}
-      </CombinedCenterRightPanel>
-    ),
-    [children],
-  );
-
-  return useMemo(
-    () => (
-      <TickersProvider key="tickers-provider">
-        <div className="flex bg-surface-page" id="app-layout" key="app-layout">
-          <OuterComponents key="outer-components" />
-          <ResizablePanelGroup
-            key="resizable-panel-group"
-            direction="horizontal"
-            id="group"
-            autoSaveId="persistence-1"
-          >
-            <LeftSidePanel key="left-panel" />
-            {combinedPanelMemo}
-          </ResizablePanelGroup>
-        </div>
-      </TickersProvider>
-    ),
-    [combinedPanelMemo],
-  );
-});
-
 const LayoutAuthRoot = (props: { children?: ReactNode }) => {
   const { children } = props;
-  const isMobile = useMobile((state) => state.isMobile);
   const childrenMemo = useMemo(() => children || <Outlet />, [children]);
 
   useLoad();
 
   const hasItems = useShallowAppStore((state) => state.hasItems || !!state.rootItem);
-  return useMemo(() => {
-    if (!hasItems) return <NoItems />;
-    if (isMobile)
-      return <LayoutMobile key="layout-mobile">{childrenMemo}</LayoutMobile>;
-    return <LayoutDesktop key="layout-desktop">{childrenMemo}</LayoutDesktop>;
-  }, [childrenMemo, hasItems, isMobile]);
+  return hasItems ? <WorkspaceLayout>{childrenMemo}</WorkspaceLayout> : <NoItems />;
 };
 
 export const LayoutAuth = memo(LayoutAuthRoot);

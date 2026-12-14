@@ -1,4 +1,5 @@
 .qopenbb-explore {
+  container: exploration / inline-size;
   --explore-bg: var(--q-bg, #f0f4f8);
   --explore-panel: var(--q-panel, #f8fafc);
   --explore-heading: var(--q-heading, #e6edf4);
@@ -184,7 +185,7 @@
   outline: 2px solid var(--explore-cyan);
   outline-offset: -2px;
 }
-@container (max-width: 600px) {
+@container (width < 720px) {
   .qopenbb-explore .chart-wrapper {
     flex-direction: column;
   }
@@ -199,7 +200,7 @@
     grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
   }
 }
-@media (max-width: 719px) {
+@container exploration (width < 720px) {
   .qopenbb-explore .qopenbb-explore-panes {
     flex-basis: auto;
     grid-template-columns: minmax(0, 1fr);

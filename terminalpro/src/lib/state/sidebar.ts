@@ -1,3 +1,4 @@
+import { createContext, useContext } from "react";
 import isEqual from "lodash.isequal";
 import type { TreeItemIndex } from "react-complex-tree";
 import { persist, subscribeWithSelector } from "zustand/middleware";
@@ -69,8 +70,13 @@ export const useSidebarStore = createWithEqualityFn<SidebarState>()(
           if (!key) return;
           set((state) => ({ [key]: !state[key] }));
         },
-        setEffectiveExpanded: (expanded) => set({ effectiveExpanded: expanded }),
-        setScrollY: (scrollY) => set({ scrollY }),
+        setEffectiveExpanded: (expanded) => {
+          if (get().effectiveExpanded !== expanded)
+            set({ effectiveExpanded: expanded });
+        },
+        setScrollY: (scrollY) => {
+          if (get().scrollY !== scrollY) set({ scrollY });
+        },
         setIsHamburgerMenuOpen: (isOpen) => set({ isHamburgerMenuOpen: isOpen }),
         toggleHamburgerMenu: () =>
           set((state) => ({ isHamburgerMenuOpen: !state.isHamburgerMenuOpen })),
@@ -89,8 +95,15 @@ export const useSidebarStore = createWithEqualityFn<SidebarState>()(
   shallow,
 );
 
-export function useShallowSidebarStore<S extends SidebarState, T>(
-  selector: Selector<S, T>,
-): T {
-  return useSidebarStore(useShallow(selector), (prev, next) => isEqual(prev, next));
+// A drawer always presents full labels, independently of the desktop sidebar width.
+export const MobileSidebarContext = createContext(false);
+
+export function useShallowSidebarStore<T>(selector: Selector<SidebarState, T>): T {
+  const drawer = useContext(MobileSidebarContext);
+  return useSidebarStore(
+    useShallow((state: SidebarState) =>
+      selector(drawer ? { ...state, effectiveExpanded: true } : state),
+    ),
+    (prev, next) => isEqual(prev, next),
+  );
 }

@@ -30,8 +30,11 @@ export function containsAll(arr1: any[], arr2: any[]) {
   return arr1.every((item) => arr2.includes(item));
 }
 
-export default function GroupContext(props: { children: ReactNode }) {
-  const { children } = props;
+export default function GroupContext(props: {
+  children: ReactNode;
+  disabled?: boolean;
+}) {
+  const { children, disabled = false } = props;
   const { pathname } = useLocation();
 
   const isTab = useMemo(() => isTabPath(pathname), [isTabPath(pathname)]);
@@ -42,15 +45,15 @@ export default function GroupContext(props: { children: ReactNode }) {
   const groupContextMemo = useMemo(
     () => (
       <ContextMenuPrimitive.Root modal={false}>
-        <ContextMenuPrimitive.Trigger asChild={true}>
+        <ContextMenuPrimitive.Trigger asChild={true} disabled={disabled}>
           {childrenMemo}
         </ContextMenuPrimitive.Trigger>
         <ContextMenuPrimitive.Portal>
-          {contextMenuContentMemo}
+          {!disabled && contextMenuContentMemo}
         </ContextMenuPrimitive.Portal>
       </ContextMenuPrimitive.Root>
     ),
-    [childrenMemo, contextMenuContentMemo],
+    [childrenMemo, contextMenuContentMemo, disabled],
   );
 
   if (!isTab) return childrenMemo;

@@ -19,6 +19,7 @@ function setIsDragging(isDragging = false) {
 }
 
 export const RightSidePanel = forwardRef((_, _ref) => {
+  const mobile = useMobile((s) => s.isMobile);
   const [panelsState, setPanelsState] = useLayoutPanelsState();
 
   // Get setting for expand button visibility on collapsed panels
@@ -91,6 +92,7 @@ export const RightSidePanel = forwardRef((_, _ref) => {
   });
 
   useEffect(() => {
+    if (mobile) return;
     const ctrl = new AbortController();
     const options = { signal: ctrl.signal };
 
@@ -111,10 +113,10 @@ export const RightSidePanel = forwardRef((_, _ref) => {
     );
 
     return () => ctrl.abort();
-  }, [expandCopilot, rightPanelRef]);
+  }, [expandCopilot, rightPanelRef, mobile]);
 
   useEffect(() => {
-    if (isFirstRender) return;
+    if (mobile || isFirstRender) return;
     if (isIntentionallyCollapsed) {
       rightPanelRef.current?.collapse();
       setIsIntentionallyCollapsed(false);
@@ -147,6 +149,7 @@ export const RightSidePanel = forwardRef((_, _ref) => {
   }, [isFullscreen, isIntentionallyCollapsed]);
 
   const onResize = useCallbackRef((size: number, prevSize: number | undefined) => {
+    if (mobile) return;
     const { isButtonTriggered: btnTriggered, isFullscreen: storeFullscreen } =
       useCopilotStore.getState();
 
@@ -173,6 +176,7 @@ export const RightSidePanel = forwardRef((_, _ref) => {
   });
 
   const onCollapse = useCallbackRef(() => {
+    if (mobile) return;
     setPanelsState((prev) => ({ ...prev, right: false, collapsedRight: true }));
   });
 
@@ -227,10 +231,11 @@ export const RightSidePanel = forwardRef((_, _ref) => {
     return (
       <Fragment key="right-panel-fragment">
         {/* Enhanced edge hover zone for expanding collapsed copilot */}
-        {panelsState.collapsedRight && collapsedPanelExpandOnHover && (
+        {!mobile && panelsState.collapsedRight && collapsedPanelExpandOnHover && (
           <EdgeHoverZone side="right" onHoverChange={setIsEdgeHovered} />
         )}
         <ResizableHandle
+          disabled={mobile}
           type="right"
           withHandle={true}
           onClick={toggleCopilot}
@@ -249,11 +254,12 @@ export const RightSidePanel = forwardRef((_, _ref) => {
           className="overflow-y-auto"
           maxSize={100}
         >
-          {copilotChatMemo}
+          {!mobile && copilotChatMemo}
         </ResizablePanel>
       </Fragment>
     );
   }, [
+    mobile,
     toggleButtonMemo,
     rightPanelRef,
     copilotChatMemo,

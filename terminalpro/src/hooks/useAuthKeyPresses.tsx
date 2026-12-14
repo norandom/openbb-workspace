@@ -10,7 +10,35 @@ import { useShallowThemeStore } from "~/lib/state/theme";
 import { dispatchSaveState } from "~/lib/utils";
 import { createTab } from "~/lib/utils/app";
 
-const useAuthKeyPresses = () => {
+function toggleDesktopCopilot(keyCode: number, collapsed: boolean) {
+  const {
+    isFullscreen,
+    lastPanelState,
+    toggleFullscreen,
+    setLastPanelState,
+    setIsIntentionallyCollapsed,
+  } = useCopilotStore.getState();
+  if (keyCode === 85) {
+    if (collapsed) setIsIntentionallyCollapsed(false);
+    toggleFullscreen();
+    if (!collapsed && isFullscreen) setIsIntentionallyCollapsed(true);
+    return;
+  }
+  if (isFullscreen) {
+    setIsIntentionallyCollapsed(false);
+    toggleFullscreen();
+    setTimeout(() => document.getElementById("expand-copilot-btn")?.click(), 50);
+  } else if (collapsed) {
+    if (lastPanelState === "fullscreen") toggleFullscreen();
+    else document.getElementById("toggle-copilot-btn")?.click();
+    setTimeout(() => document.getElementById("copilot-input")?.focus(), 200);
+  } else {
+    setLastPanelState("open");
+    document.getElementById("toggle-copilot-btn")?.click();
+  }
+}
+
+const useAuthKeyPresses = (toggleMobileCopilot?: () => void) => {
   const { setOpen } = useDataConnectorContext();
   const themeStore = useShallowThemeStore((state) => ({
     toggleGroupingVisibility: state.toggleGroupingVisibility,
@@ -66,64 +94,11 @@ const useAuthKeyPresses = () => {
         themeStore.toggleSearch();
       }
 
-      if ((e.ctrlKey || e.metaKey) && e.keyCode === 76) {
-        // cmd + l
+      if ((e.ctrlKey || e.metaKey) && (e.keyCode === 76 || e.keyCode === 85)) {
         e.preventDefault();
         if (isCopilotAvailable()) {
-          const {
-            isFullscreen,
-            lastPanelState,
-            toggleFullscreen,
-            setLastPanelState,
-            setIsIntentionallyCollapsed,
-          } = useCopilotStore.getState();
-          if (isFullscreen) {
-            // Ctrl+L from fullscreen always goes to normal open
-            setIsIntentionallyCollapsed(false);
-            toggleFullscreen();
-            // After exiting fullscreen, ensure panel stays open at normal size
-            setTimeout(() => {
-              if (document.getElementById("expand-copilot-btn")) {
-                document.getElementById("expand-copilot-btn")?.click();
-              }
-            }, 50);
-          } else if (rightPanelCollapsed) {
-            // Panel is closed, so open it to the last state
-            if (lastPanelState === "fullscreen") {
-              toggleFullscreen(); // this will trigger useEffect in RightSidePanel to expand
-            } else {
-              document.getElementById("toggle-copilot-btn")?.click();
-            }
-            setTimeout(() => {
-              document.getElementById("copilot-input")?.focus();
-            }, 200);
-          } else {
-            // Panel is in normal open state, so close it
-            setLastPanelState("open");
-            document.getElementById("toggle-copilot-btn")?.click();
-          }
-        }
-      }
-
-      if ((e.ctrlKey || e.metaKey) && e.keyCode === 85) {
-        // cmd + u - maximize/minimize AI copilot
-        e.preventDefault();
-        if (isCopilotAvailable()) {
-          const { isFullscreen, toggleFullscreen, setIsIntentionallyCollapsed } =
-            useCopilotStore.getState();
-
-          if (rightPanelCollapsed) {
-            // Hidden → Fullscreen
-            setIsIntentionallyCollapsed(false);
-            toggleFullscreen();
-          } else if (isFullscreen) {
-            // Fullscreen → Hidden (always)
-            toggleFullscreen();
-            setIsIntentionallyCollapsed(true);
-          } else {
-            // Normal Open → Fullscreen
-            toggleFullscreen();
-          }
+          if (toggleMobileCopilot) toggleMobileCopilot();
+          else toggleDesktopCopilot(e.keyCode, rightPanelCollapsed);
         }
       }
 
@@ -229,7 +204,7 @@ const useAuthKeyPresses = () => {
         }, 100);
       }*/
     },
-    [themeStore, debouncedSave, rightPanelCollapsed],
+    [themeStore, debouncedSave, rightPanelCollapsed, toggleMobileCopilot],
   );
 
   useEffect(() => {

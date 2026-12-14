@@ -1,6 +1,7 @@
 import { forwardRef, type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
-import { CopilotSetLoadingOnResize } from "~/components/DraggableCard/SetLoadingOnResize";
+import { useMobile } from "~/lib/providers/MobileProvider";
+import "./responsive-shell.css";
 import GroupContext from "~/components/General/GroupContext";
 import {
   Drawer,
@@ -19,12 +20,13 @@ import { usePanelsState } from "./hooks/usePanelsState";
 export const CenterPanel = forwardRef<HTMLDivElement, { children?: ReactNode }>(
   ({ children }, _ref) => {
     const childrenMemo = useMemo(() => children, [children]);
+    const mobile = useMobile((state) => state.isMobile);
     const collapsedRight = usePanelsState("collapsedRight");
     const isFullscreen = useShallowCopilotStore((state) => state.isFullscreen);
     const centerPanelRef = useRef<ImperativePanelHandle>(null);
 
-    // React to fullscreen changes
     useEffect(() => {
+      if (mobile) return;
       if (isFullscreen) {
         // When entering fullscreen, collapse center panel
         if (centerPanelRef.current && !centerPanelRef.current.isCollapsed()) {
@@ -34,7 +36,7 @@ export const CenterPanel = forwardRef<HTMLDivElement, { children?: ReactNode }>(
         // When exiting fullscreen, expand center panel
         centerPanelRef.current.expand();
       }
-    }, [isFullscreen]);
+    }, [isFullscreen, mobile]);
 
     return useMemo(
       () => (
@@ -49,59 +51,51 @@ export const CenterPanel = forwardRef<HTMLDivElement, { children?: ReactNode }>(
             "workarea-scroll": collapsedRight,
           })}
         >
-          {!isFullscreen && <BottomRightButtons />}
-          <CopilotSetLoadingOnResize
-            id="workarea"
-            as="main"
-            rootComponent={GroupContext}
-            className={cn(
-              "h-screen w-full overflow-x-hidden overflow-y-auto dark:bg-black bg-light-100",
-              { "sr-only": isFullscreen },
-            )}
-          >
-            {childrenMemo}
-          </CopilotSetLoadingOnResize>
+          {!mobile && !isFullscreen && <BottomRightButtons />}
+          <GroupContext disabled={mobile}>
+            <main
+              id="workarea"
+              className={cn(
+                "h-screen w-full overflow-x-hidden overflow-y-auto dark:bg-black bg-light-100",
+                { "sr-only": !mobile && isFullscreen },
+              )}
+            >
+              {childrenMemo}
+            </main>
+          </GroupContext>
         </ResizablePanel>
       ),
-      [childrenMemo, collapsedRight, isFullscreen],
+      [childrenMemo, collapsedRight, isFullscreen, mobile],
     );
   },
 );
 
-export const MobileCenterPanel = forwardRef<HTMLDivElement, { children?: ReactNode }>(
-  ({ children }, _ref) => {
-    const childrenMemo = useMemo(() => children, [children]);
-    const { search, changeSearch } = useShallowThemeStore((state) => ({
-      search: state.search,
-      changeSearch: state.changeSearch,
-    }));
+export function MobileSearchDrawer() {
+  const { search, changeSearch } = useShallowThemeStore((state) => ({
+    search: state.search,
+    changeSearch: state.changeSearch,
+  }));
 
-    return useMemo(
-      () => (
-        <>
-          <main id="workarea" className="h-full w-screen overflow-x-hidden">
-            {childrenMemo}
-          </main>
-          <Drawer
-            direction="bottom"
-            open={search}
-            onOpenChange={(val) => changeSearch(val)}
-          >
-            <DrawerContent
-              className="mx-2 mt-0 mb-2 w-[calc(100%-1rem)] overflow-hidden rounded-md p-2
+  return useMemo(
+    () => (
+      <Drawer
+        direction="bottom"
+        open={search}
+        onOpenChange={(val) => changeSearch(val)}
+      >
+        <DrawerContent
+          className="mx-2 mt-0 mb-2 w-[calc(100%-1rem)] overflow-hidden rounded-md p-2
                 h-[calc(var(--mobile-viewport-height,100dvh)_-_4.5rem)]
                 max-h-[calc(var(--mobile-viewport-height,100dvh)_-_4.5rem)]"
-            >
-              <DrawerTitle className="sr-only">Search</DrawerTitle>
-              <DrawerDescription className="sr-only">
-                Search for widgets, securities, templates.
-              </DrawerDescription>
-              <SearchDialog isMobile={true} />
-            </DrawerContent>
-          </Drawer>
-        </>
-      ),
-      [childrenMemo, search, changeSearch],
-    );
-  },
-);
+        >
+          <DrawerTitle className="sr-only">Search</DrawerTitle>
+          <DrawerDescription className="sr-only">
+            Search for widgets, securities, templates.
+          </DrawerDescription>
+          <SearchDialog isMobile={true} />
+        </DrawerContent>
+      </Drawer>
+    ),
+    [search, changeSearch],
+  );
+}

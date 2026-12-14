@@ -1,0 +1,22 @@
+/* Mobile drawers take over while the registered panels retain desktop geometry. */
+#app-layout[data-mobile-shell] {
+  padding-block-end: calc(56px + env(safe-area-inset-bottom));
+}
+#app-layout[data-mobile-shell]
+  [data-panel-resize-handle-id]:is(
+    [data-panel-group-id="group"],
+    [data-panel-group-id="center-right-group"]
+  ),
+#app-layout[data-mobile-shell]
+  :is([data-panel-id="left-panel"], [data-panel-id="right-panel"]) {
+  display: none;
+}
+#app-layout[data-mobile-shell]
+  :is([data-panel-id="middle-panel"], [data-panel-id="combined-center-right-panel"]) {
+  flex: 1 1 100% !important;
+  min-width: 0;
+  height: 100%;
+}
+#app-layout[data-mobile-shell] #workarea {
+  height: 100%;
+}

@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, forwardRef, useMemo, useRef, useState } from "react";
 import type { ImperativePanelHandle } from "react-resizable-panels";
 import { useWindowSize } from "usehooks-ts";
 import { useStreamingStore } from "~/components/AI/hooks/useStreaming";
@@ -6,7 +6,7 @@ import { EdgeHoverZone } from "~/components/ui/EdgeHoverZone";
 import { ResizableHandle, ResizablePanel } from "~/components/ui/Resizable";
 import { useCallbackRef } from "~/hooks/useRefHooks";
 import { useMobile } from "~/lib/providers/MobileProvider";
-import { useShallowSidebarStore } from "~/lib/state/sidebar";
+import { MobileSidebarContext, useShallowSidebarStore } from "~/lib/state/sidebar";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { cn } from "~/lib/utils";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "../../ui/Drawer";
@@ -16,6 +16,7 @@ import { useLayoutPanelsState } from "./hooks/usePanelsState";
 const MIN_SIZE_LEFT_SIDEBAR_IN_PIXELS = 76;
 
 export const LeftSidePanel = forwardRef((_, _ref) => {
+  const mobile = useMobile((s) => s.isMobile);
   const screenSize = useWindowSize();
   const { width, setWidth } = useShallowSidebarStore((s) => ({
     width: s.width,
@@ -31,8 +32,11 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
   const [isEdgeHovered, setIsEdgeHovered] = useState(false);
 
   // https://github.com/bvaughn/react-resizable-panels/issues/46#issuecomment-2405635715
+  // The drawer has no desktop minimum width to persist.
+  const desktopWidth = useRef(Math.max(screenSize.width || 1024, 768));
+  if (!mobile && screenSize.width >= 768) desktopWidth.current = screenSize.width;
   const minSizePercentage = Number.parseFloat(
-    ((MIN_SIZE_LEFT_SIDEBAR_IN_PIXELS / screenSize.width) * 100).toFixed(4),
+    ((MIN_SIZE_LEFT_SIDEBAR_IN_PIXELS / desktopWidth.current) * 100).toFixed(4),
   );
   const minSizePercentageMemo = useMemo(() => minSizePercentage, [minSizePercentage]);
   const [expanded, dispatch] = useLayoutPanelsState();
@@ -71,6 +75,7 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
   );
 
   const onResize = useCallbackRef((size: number, _prevSize: number | undefined) => {
+    if (mobile) return;
     if (size > 0) setWidth(size);
     const updateState = {
       left: size > minSizePercentageMemo,
@@ -80,6 +85,7 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
   });
 
   const onCollapse = useCallbackRef(() => {
+    if (mobile) return;
     dispatch((prev) => ({ ...prev, left: false, collapsedLeft: true }));
   });
 
@@ -105,9 +111,10 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
             // hiding because of new UI from rita/meg - expanded.left && "pr-[0.08rem]",
           )}
         >
-          {authBarPanelMemo}
+          {!mobile && authBarPanelMemo}
         </ResizablePanel>
         <ResizableHandle
+          disabled={mobile}
           onDragging={onDragging}
           type="left"
           withHandle={true}
@@ -115,12 +122,13 @@ export const LeftSidePanel = forwardRef((_, _ref) => {
           edgeHovered={isEdgeHovered}
         />
         {/* Enhanced edge hover zone for expanding collapsed sidebar */}
-        {expanded.collapsedLeft && collapsedPanelExpandOnHover && (
+        {!mobile && expanded.collapsedLeft && collapsedPanelExpandOnHover && (
           <EdgeHoverZone side="left" onHoverChange={setIsEdgeHovered} />
         )}
       </Fragment>
     ),
     [
+      mobile,
       leftPanelRef,
       authBarPanelMemo,
       onCollapse,
@@ -141,19 +149,6 @@ export const MobileLeftSidePanel = forwardRef((_, _ref) => {
     mobileNavigationDrawer: s.mobileNavigationDrawer,
     setMobileNavigationDrawer: s.setMobileNavigationDrawer,
   }));
-
-  const setEffectiveExpanded = useShallowSidebarStore(
-    (state) => state.setEffectiveExpanded,
-  );
-
-  const dispatch = useLayoutPanelsState()[1];
-
-  useEffect(() => {
-    if (mobileNavigationDrawer) {
-      dispatch((prev) => ({ ...prev, left: true }));
-      setEffectiveExpanded(true);
-    }
-  }, [mobileNavigationDrawer, dispatch]);
 
   return useMemo(
     () => (
@@ -177,7 +172,9 @@ export const MobileLeftSidePanel = forwardRef((_, _ref) => {
           <DrawerDescription className="sr-only">
             Open the menu to access your workspaces, settings, and more.
           </DrawerDescription>
-          <AuthSidebar isMobile={true} />
+          <MobileSidebarContext.Provider value={true}>
+            <AuthSidebar isMobile={true} />
+          </MobileSidebarContext.Provider>
         </DrawerContent>
       </Drawer>
     ),
