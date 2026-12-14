@@ -463,7 +463,8 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
     { timeout: 5000 },
   );
   const renderedChart = () => screen.getByTestId("projected-series");
-  expect(renderedChart()).toHaveAttribute("data-x-type", "category");
+  await press("Grouped Column");
+  await waitFor(() => expect(renderedChart()).toHaveAttribute("data-x-type", "category"));
   await press("Grouped Bar");
   await waitFor(() => expect(renderedChart()).toHaveAttribute("data-y-type", "category"));
   expect(renderedChart()).toHaveAttribute("data-x-type", "value");
