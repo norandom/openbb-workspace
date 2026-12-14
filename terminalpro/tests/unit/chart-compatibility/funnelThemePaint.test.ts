@@ -50,7 +50,7 @@ describe("Funnel caller paint", () => {
     );
     expect(paint.fills).toEqual(dark);
     expect(paint.strokes).toEqual(dark);
-    expect(paint.numericLabelColor).toBe("#FFFFFF");
+    expect(paint.numericLabelColor).toBe("#e4edf5");
   });
   it("retains stock Funnel light/dark strokes and a light base override", () => {
     expect(value(project(undefined, "funnel"))).toMatchObject({
@@ -61,8 +61,8 @@ describe("Funnel caller paint", () => {
       value(project(undefined, "funnel", { baseTheme: "ag-default-dark" })),
     ).toMatchObject({
       strokes: ["#74a8e6"],
-      numericLabelColor: "#151518",
-      stageLabelColor: "#FFFFFF",
+      numericLabelColor: "#0e151d",
+      stageLabelColor: "#e4edf5",
     });
     expect(
       value(
@@ -97,8 +97,8 @@ describe("Funnel caller paint", () => {
     expect(funnel).toMatchObject({
       fills: ["#112233"],
       strokes: ["#abcdef"],
-      numericLabelColor: "#FFFFFF",
-      stageLabelColor: "#181d1f",
+      numericLabelColor: "#f8fafc",
+      stageLabelColor: "#25364a",
       dropOffFill: "#112233",
       dropOffStroke: "#abcdef",
     });

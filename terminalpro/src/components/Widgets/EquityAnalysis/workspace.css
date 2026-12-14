@@ -1,20 +1,3 @@
-#workarea .ag-grid {
-  --ag-background-color: var(--q-panel);
-  --ag-header-background-color: var(--q-heading);
-  --ag-header-foreground-color: var(--q-text);
-  --ag-foreground-color: var(--q-text);
-  --ag-border-color: var(--q-rule);
-  --ag-wrapper-border-radius: 0;
-}
-.dark #workarea .ag-grid {
-  --ag-odd-row-background-color: #101923;
-  --ag-row-hover-color: #1d3142;
-  --ag-selected-row-background-color: #392b17;
-}
-#workarea .ag-cell { font-variant-numeric: tabular-nums; }
-#workarea .ag-right-aligned-cell {
-  font-family: var(--q-mono);
-}
 .sap-review header select {
   font: bold 16px var(--mono);
   color: var(--warm);

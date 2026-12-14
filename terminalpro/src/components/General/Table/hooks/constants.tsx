@@ -8,6 +8,8 @@ import {
 } from "ag-grid-community";
 import type { WidgetId } from "~/components/Widgets";
 import type { ThemeDefaultParamsT } from "~/lib/state/tableChartThemes";
+import { workspaceThemeColors } from "../workspaceThemeColors";
+
 export const ignoreTranspose = ["institutional_ownership", "financial_ratios"] as const;
 
 export const doAutoFitColumns = [
@@ -33,7 +35,8 @@ export const ignoreSources = [
 ] as (keyof GridState | "gridInitializing" | "api")[];
 
 const SHARED_PARAMS = {
-  fontSize: 12,
+  fontSize: 13,
+  dataFontSize: "var(--ag-font-size)",
   wrapperBorder: false,
   columnBorder: false,
   headerRowBorder: false,
@@ -48,7 +51,6 @@ const SHARED_PARAMS = {
   rowBorder: { width: 0.5 },
   headerColumnResizeHandleWidth: 1,
   cellHorizontalPadding: 7,
-  accentColor: "#337dba",
 } as ThemeDefaultParamsT;
 
 export const customCssPart = createPart({
@@ -59,61 +61,48 @@ export const customCssPart = createPart({
   },
   css: `
 .ag-header {
-  background-color: var(--ag-alt-header-background-color, --ag-header-background-color) !important;
+  background-color: var(--ag-alt-header-background-color, var(--ag-header-background-color)) !important;
 }
 .ag-row-even {
-  background-color: var(--ag-even-row-background-color, --ag-background-color) !important;
+  background-color: var(--ag-even-row-background-color, var(--ag-background-color)) !important;
 }
+.ag-cell { font-variant-numeric: tabular-nums; }
+.ag-cell-focus:focus-visible { outline: 2px solid var(--ag-accent-color) !important; outline-offset: -2px; }
 .ag-status-bar {
   background-color: var(--ag-background-color) !important;
 }
 `,
 });
 
-const themeParams = {
-  dark: {
+function gridParams(mode: "light" | "dark") {
+  const colors = workspaceThemeColors(mode);
+  return {
     ...SHARED_PARAMS,
-    headerBackgroundColor: "#24242aff",
-    headerColumnResizeHandleColor: "white",
-    backgroundColor: "#151518ff",
-    evenRowBackgroundColor: "#1f1e23",
-    oddRowBackgroundColor: "#2a2a31",
-    menuBorder: { width: 1, color: "#36363f", style: "solid" },
-    menuBackgroundColor: "#24242aff",
-    menuShadow: {
-      offsetX: 0,
-      offsetY: 2,
-      radius: 10,
-      spread: 0,
-      color: "rgba(0, 0, 0, 0.4)",
-    },
-    selectedRowBackgroundColor: "#334859",
-    panelBackgroundColor: "#24242aff",
-    columnDropCellBackgroundColor: "#2a2a31",
-    altHeaderBackgroundColor: "#36363f",
-    sideButtonBarBackgroundColor: "#24242aff",
-    sideBarBackgroundColor: "#24242aff",
-  },
-  light: {
-    ...SHARED_PARAMS,
-    headerBackgroundColor: "#f6f6f6",
-    headerColumnResizeHandleColor: "#181d1f",
-    oddRowBackgroundColor: "#f6f6f6",
-    selectedRowBackgroundColor: "#ccdeee",
-    menuBorder: { width: 1, color: "rgba(218, 219, 222, 1)", style: "solid" },
-    menuShadow: {
-      offsetX: 0,
-      offsetY: 2,
-      radius: 10,
-      spread: 0,
-      color: "rgba(0, 0, 0, 0.1)",
-    },
-    altHeaderBackgroundColor: "#EBEBED",
-    evenRowBackgroundColor: "#fff",
-    sideButtonBarBackgroundColor: "#f6f6f6",
-    sideBarBackgroundColor: "#f6f6f6",
-  },
-} as Record<"dark" | "light", ThemeDefaultParamsT>;
+    accentColor: colors.text,
+    foregroundColor: colors.text,
+    textColor: colors.text,
+    headerTextColor: colors.text,
+    headerBackgroundColor: colors.header,
+    altHeaderBackgroundColor: colors.header,
+    headerColumnResizeHandleColor: colors.boundary,
+    backgroundColor: colors.panel,
+    evenRowBackgroundColor: colors.panel,
+    oddRowBackgroundColor: colors.canvas,
+    rowHoverColor: `color-mix(in srgb, ${colors.header} 55%, ${colors.panel})`,
+    borderColor: colors.divider,
+    inputBorder: { width: 1, color: colors.boundary },
+    menuBorder: { width: 1, color: colors.boundary },
+    menuBackgroundColor: colors.panel,
+    panelBackgroundColor: colors.panel,
+    columnDropCellBackgroundColor: colors.header,
+    sideButtonBarBackgroundColor: colors.header,
+    sideBarBackgroundColor: colors.panel,
+    chromeBackgroundColor: colors.header,
+    selectedRowBackgroundColor: colors.header,
+  } as ThemeDefaultParamsT;
+}
+
+const themeParams = { dark: gridParams("dark"), light: gridParams("light") };
 
 const darkTheme = themeAlpine
   .withPart(colorSchemeDark)
@@ -131,6 +120,24 @@ export function getDefaultAgGridTheme(theme: "dark" | "light") {
   return theme === "dark" ? darkTheme : lightTheme;
 }
 
-export function getDefaultAgGridThemeParams(theme: "dark" | "light") {
-  return themeParams[theme] || themeParams.dark;
+export function getDefaultAgGridThemeParams(
+  mode: "light" | "dark",
+  saved: Partial<ThemeDefaultParamsT> = {},
+) {
+  const defaults = themeParams[mode];
+  return {
+    ...defaults,
+    ...saved,
+    altHeaderBackgroundColor:
+      saved.altHeaderBackgroundColor ??
+      saved.headerBackgroundColor ??
+      defaults.altHeaderBackgroundColor,
+    evenRowBackgroundColor:
+      saved.evenRowBackgroundColor ??
+      saved.backgroundColor ??
+      defaults.evenRowBackgroundColor,
+    textColor: saved.textColor ?? saved.foregroundColor ?? defaults.textColor,
+    headerTextColor:
+      saved.headerTextColor ?? saved.foregroundColor ?? defaults.headerTextColor,
+  };
 }

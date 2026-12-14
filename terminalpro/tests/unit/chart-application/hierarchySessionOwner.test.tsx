@@ -26,7 +26,7 @@ describe("live hierarchy owner and caller", () => {
   ] as const)("retains %s hierarchy label contrast and custom parameter sizes", (mode) => {
     const stock = projectCallerTheme(mode, [], {}, "treemap");
     const tree = stock.overrides.treemap as any;
-    expect(tree.series.tile.label.color).toBe(mode === "dark" ? "#151518" : "#FFFFFF");
+    expect(tree.series.tile.label.color).toBe(mode === "dark" ? "#0e151d" : "#f8fafc");
     expect(tree.series.tile.label.fontSize).toBe(18);
     const theme = projectCallerTheme(
       mode,

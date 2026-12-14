@@ -1,4 +1,5 @@
 import merge from "lodash.merge";
+import { chartThemeMode, workspaceChartParams } from "../../workspaceThemeColors";
 import type { ApplicationThemeInput } from "../application/appearanceModel";
 import type { RuntimeOptions, RuntimeOptionValue } from "../compatibility/legacyTypes";
 import { waterfallThemePaint } from "./waterfallThemePaint";
@@ -136,11 +137,11 @@ export function projectCallerTheme(
 ): ApplicationThemeInput {
   const name = names[0] ?? `openbb-${mode}`;
   const selected = themes[name] ?? {};
-  const params = selected.params ?? {};
-  const dark = selected.baseTheme
-    ? selected.baseTheme === "ag-default-dark"
-    : mode === "dark";
-  const foreground = params.foregroundColor ?? (dark ? "#FFFFFF" : "#181d1f");
+  const baseMode = chartThemeMode(selected.baseTheme, mode);
+  const dark = baseMode === "dark";
+  const params = workspaceChartParams(baseMode, selected.params);
+  const commonOptions = parameterOptions(params);
+  const explicit = dataOnlyOptions(selected.overrides) as RuntimeOptions | undefined;
   const overrides = merge(
     {},
     // Retain integrated zoom defaults below explicit theme overrides.
@@ -159,8 +160,8 @@ export function projectCallerTheme(
           },
         }
       : {},
-    parameterOptions(params),
-    dataOnlyOptions(selected.overrides),
+    commonOptions,
+    explicit,
   ) as RuntimeOptions;
   // Resolve common versus family before merging, so a family parameter cannot mask explicit common input.
   for (const family of [
@@ -185,7 +186,7 @@ export function projectCallerTheme(
   ]) {
     overrides[family] = merge(
       {},
-      parameterOptions(params).common as RuntimeOptions,
+      commonOptions.common as RuntimeOptions,
       family === "waterfall"
         ? {
             series: {
@@ -211,13 +212,13 @@ export function projectCallerTheme(
               family === "treemap"
                 ? {
                     group: { label: typography(params) },
-                    tile: { label: hierarchyLabel(params, dark, 1.5, 10 / 12) },
+                    tile: { label: hierarchyLabel(params, 1.5, 10 / 12) },
                   }
-                : { label: hierarchyLabel(params, dark, 14 / 12, 9 / 12) },
+                : { label: hierarchyLabel(params, 14 / 12, 9 / 12) },
           }
         : {},
-      (dataOnlyOptions(selected.overrides) as RuntimeOptions | undefined)?.common,
-      (dataOnlyOptions(selected.overrides) as RuntimeOptions | undefined)?.[family],
+      explicit?.common,
+      explicit?.[family],
     );
   }
   return {
@@ -237,17 +238,17 @@ export function projectCallerTheme(
     overrides,
     colors: {
       base: dark ? "ag-default-dark" : "ag-default",
-      foregroundColor: foreground,
-      textColor: params.textColor ?? foreground,
-      backgroundColor: params.backgroundColor ?? (dark ? "#151518" : "#FFFFFF"),
-      chartBackgroundColor: params.backgroundColor ?? (dark ? "#151518" : "#FFFFFF"),
+      foregroundColor: params.foregroundColor,
+      textColor: params.textColor,
+      backgroundColor: params.backgroundColor,
+      chartBackgroundColor: params.backgroundColor,
     },
     palette: {
       fills: selected.palette?.fills?.length ? selected.palette.fills : fills,
       strokes: selected.palette?.strokes?.length
         ? selected.palette.strokes
         : chartFamily === "nightingale" && !selected.palette
-          ? [params.backgroundColor ?? (dark ? "#151518" : "#FFFFFF")]
+          ? [params.backgroundColor]
           : dark
             ? darkStrokes
             : lightStrokes,
@@ -255,15 +256,10 @@ export function projectCallerTheme(
   };
 }
 
-function hierarchyLabel(
-  params: Record<string, any>,
-  dark: boolean,
-  ratio: number,
-  minimum: number,
-) {
+function hierarchyLabel(params: Record<string, any>, ratio: number, minimum: number) {
   return {
     ...typography(params),
-    color: params.backgroundColor ?? (dark ? "#151518" : "#FFFFFF"),
+    color: params.backgroundColor,
     fontSize: Math.round((params.fontSize ?? 12) * ratio),
     minimumFontSize: Math.round((params.fontSize ?? 12) * minimum),
   };

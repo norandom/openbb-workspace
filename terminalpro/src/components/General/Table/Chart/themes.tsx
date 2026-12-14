@@ -20,11 +20,17 @@ import cloneDeep from "lodash/cloneDeep";
 import { useCallback, useMemo, useRef } from "react";
 import { useWidgetContext } from "~/components/Widget.context";
 import {
+  type ThemeDefaultParamsT,
   type ThemeSettings,
   useShallowTableChartThemesStore,
 } from "~/lib/state/tableChartThemes";
 import { formatNumber, formatNumberMagnitude } from "~/lib/utils";
-import { customCssPart, getDefaultAgGridTheme } from "../hooks/constants";
+import {
+  customCssPart,
+  getDefaultAgGridTheme,
+  getDefaultAgGridThemeParams,
+} from "../hooks/constants";
+import { chartThemeMode, workspaceChartParams } from "../workspaceThemeColors";
 
 const pieAndDonutSeries = {
   calloutLabel: {
@@ -77,7 +83,7 @@ const titleOptions = {
 
 type ThemeT = "dark" | "light";
 
-const getLegend = (theme: ThemeT, decimalPlaces?: number) => {
+const getLegend = (decimalPlaces?: number) => {
   return {
     position: "top",
     maxHeight: 50,
@@ -87,7 +93,6 @@ const getLegend = (theme: ThemeT, decimalPlaces?: number) => {
       paddingY: 8,
       marker: { shape: "square", padding: 5, size: 11 },
       label: {
-        color: theme === "dark" ? "#fff" : "#000",
         fontSize: 11,
         formatter: (params) => {
           if (typeof params.value === "number") {
@@ -182,7 +187,7 @@ const defaultOverrides = {
       "radius-number": numberAxisOptions,
     },
     // padding: { top: 20, bottom: 5, left: 20, right: 40 },
-    legend: getLegend("dark"),
+    legend: getLegend(),
     title: { fontSize: 12 },
   },
 } as AgChartTheme<any, GridChartContext>["overrides"];
@@ -190,23 +195,13 @@ const defaultOverrides = {
 export const AgChartDarkTheme = {
   baseTheme: "ag-default-dark",
   overrides: defaultOverrides,
-  params: {
-    backgroundColor: "#0e151d",
-  },
+  params: workspaceChartParams("dark"),
 } as AgChartTheme<any, GridChartContext>;
 
 export const AgChartLightTheme = {
   baseTheme: "ag-default",
-  overrides: {
-    ...defaultOverrides,
-    common: {
-      ...defaultOverrides.common,
-      legend: getLegend("light"),
-    },
-  },
-  params: {
-    backgroundColor: "#FFFFFF",
-  },
+  overrides: defaultOverrides,
+  params: workspaceChartParams("light"),
 } as AgChartTheme<any, GridChartContext>;
 
 export const OpenBBChartThemes = { dark: AgChartDarkTheme, light: AgChartLightTheme };
@@ -219,15 +214,16 @@ export function getCustomChartTheme(
   themeSettings: ThemeSettings["chartTheme"],
   shouldFillBars?: () => boolean,
 ): AgChartTheme<any, GridChartContext> {
-  const isDarkMode = themeSettings.baseTheme === "ag-default-dark";
-  const baseTheme = isDarkMode ? AgChartDarkTheme : AgChartLightTheme;
+  const mode = chartThemeMode(themeSettings.baseTheme, "light");
+  const baseTheme = OpenBBChartThemes[mode];
   const overrides = cloneDeep(baseTheme.overrides);
   const { palette, params } = themeSettings;
 
   const options = {
     ...baseTheme,
+    baseTheme: themeSettings.baseTheme,
     palette,
-    params,
+    params: workspaceChartParams(mode, params),
     overrides,
   } as AgChartTheme<any, GridChartContext>;
 
@@ -263,10 +259,9 @@ export function useAgThemes(theme: ThemeT) {
         .withPart(theme === "dark" ? colorSchemeDark : colorSchemeLight)
         .withPart(iconSetMap[tableTheme?.iconSet ?? "iconSetAlpine"])
         .withPart(customCssPart)
-        .withParams({
-          // deconstruct params because we might need to override some of them in the future
-          ...tableTheme.params,
-        });
+        .withParams(
+          getDefaultAgGridThemeParams(theme, tableTheme.params as ThemeDefaultParamsT),
+        );
     }
 
     return getDefaultAgGridTheme(theme);

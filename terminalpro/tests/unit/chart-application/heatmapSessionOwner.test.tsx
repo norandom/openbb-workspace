@@ -133,7 +133,7 @@ describe("Heatmap live owner", () => {
     p = result.current.projection;
     if (p.status !== "ready" || p.value.kind !== "heatmap")
       throw Error(JSON.stringify(p));
-    expect(p.value.editor.background.value.fill.toLowerCase()).toBe("#151518");
+    expect(p.value.editor.background.value.fill.toLowerCase()).toBe("#0e151d");
     expect(p.value.editor.tooltips.value.enabled).toBe(false);
     expect(owner!.widget.storage).toBeTruthy();
     act(() => result.current.onChartType("treemap"));

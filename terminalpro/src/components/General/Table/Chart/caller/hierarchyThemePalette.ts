@@ -16,10 +16,8 @@ export function projectHierarchyThemePalette(
 ): HierarchyPalette {
   const name = names[0] ?? `openbb-${mode}`;
   const selected = themes[name] ?? {};
-  const dark = selected.baseTheme
-    ? selected.baseTheme === "ag-default-dark"
-    : mode === "dark";
   const common = projectCallerTheme(mode, names, themes);
+  const dark = common.colors.base === "ag-default-dark";
   const palette = selected.palette ?? {};
   return cloneDeep({
     fills: common.palette.fills,

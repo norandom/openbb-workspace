@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
+import workspaceColorsCss from "~/styles/workspaceColors.module.css?inline";
 import { type ComponentProps, forwardRef } from "react";
 import { expect, it, vi } from "vitest";
 import type { EChartsHostProps } from "~/components/General/Table/Chart/echarts/EChartsHost";
@@ -105,7 +105,7 @@ it("retains live raw decimal amounts and withholds an unsupported actual", async
 
 it("recolors the mounted fiscal chart while retaining its signed source selection", async () => {
   const style = document.head.appendChild(document.createElement("style"));
-  style.textContent = readFileSync("src/styles/workspace-surfaces.css", "utf8");
+  style.textContent = workspaceColorsCss;
   const root = document.documentElement;
   const previous = root.classList.contains("dark");
   try {

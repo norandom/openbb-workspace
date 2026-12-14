@@ -108,6 +108,7 @@ export default defineConfig(({ mode }) => {
     worker: { format: "es" },
     test: {
       globals: true,
+      css: { include: [/workspaceColors\.module\.css/] },
       environment: "jsdom",
       setupFiles: "./vitest.setup.ts",
       exclude: ["**/node_modules/**", "**/dist/**", "**/tests/e2e/**"],

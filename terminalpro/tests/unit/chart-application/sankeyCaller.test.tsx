@@ -137,7 +137,7 @@ it("edits unmapped and failed graphs through the live owner, clears host geometr
   expect(hook.result.current.sankeyEditor?.editor?.tooltips.value.enabled).toBe(false);
   expect(
     hook.result.current.sankeyEditor?.editor?.background.value.fill.toLowerCase(),
-  ).toBe("#151518");
+  ).toBe("#0e151d");
   rows[0].value = 0;
   hook.rerender({ dark: true, revision: 1 });
   expect(hook.result.current.projection.status).not.toBe("ready");

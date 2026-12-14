@@ -1,0 +1,50 @@
+@value lightCanvas: #f0f4f8;
+@value lightPanel: #f8fafc;
+@value lightHeader: #e6edf4;
+@value lightDivider: #c4d1de;
+@value lightControlBoundary: #596f82;
+@value lightText: #25364a;
+@value lightSecondaryText: #495e72;
+@value lightStage: #865000;
+@value lightEvidence: #006d79;
+@value lightRise: #00582f;
+@value lightFall: #a11529;
+@value darkCanvas: #090e14;
+@value darkPanel: #0e151d;
+@value darkHeader: #1b2836;
+@value darkDivider: #2a3846;
+@value darkControlBoundary: #8193a6;
+@value darkText: #e4edf5;
+@value darkSecondaryText: #a8b8c9;
+@value darkStage: #ffb648;
+@value darkEvidence: #51d6dc;
+@value darkRise: #53f3a5;
+@value darkFall: #ff8190;
+
+:global(:root) {
+  --workspace-canvas: lightCanvas;
+  --workspace-panel: lightPanel;
+  --workspace-header: lightHeader;
+  --workspace-divider: lightDivider;
+  --workspace-control-boundary: lightControlBoundary;
+  --workspace-text: lightText;
+  --workspace-secondary-text: lightSecondaryText;
+  --workspace-stage: lightStage;
+  --workspace-evidence: lightEvidence;
+  --workspace-rise: lightRise;
+  --workspace-fall: lightFall;
+}
+
+:global(:root.dark) {
+  --workspace-canvas: darkCanvas;
+  --workspace-panel: darkPanel;
+  --workspace-header: darkHeader;
+  --workspace-divider: darkDivider;
+  --workspace-control-boundary: darkControlBoundary;
+  --workspace-text: darkText;
+  --workspace-secondary-text: darkSecondaryText;
+  --workspace-stage: darkStage;
+  --workspace-evidence: darkEvidence;
+  --workspace-rise: darkRise;
+  --workspace-fall: darkFall;
+}

@@ -1,4 +1,8 @@
 import type { AgChartThemeName } from "ag-charts-community";
+import {
+  chartThemeMode,
+  workspaceThemeColors,
+} from "../General/Table/workspaceThemeColors";
 import type { ChartThemeParams, ThemeSettings } from "~/lib/state/tableChartThemes";
 
 export interface ChartThemeState {
@@ -130,7 +134,7 @@ export function getThemeDefaults(mode: "light" | "dark"): ChartThemeState {
     selectedBaseTheme: mode === "dark" ? "ag-default-dark" : "ag-default",
     fills: [...(mode === "dark" ? DEFAULT_DARK_FILLS : DEFAULT_LIGHT_FILLS)],
     strokes: [...(mode === "dark" ? DEFAULT_DARK_STROKES : DEFAULT_LIGHT_STROKES)],
-    backgroundColor: mode === "dark" ? "#151518" : "#FFFFFF",
+    backgroundColor: workspaceThemeColors(mode).panel,
   };
 }
 
@@ -154,6 +158,8 @@ export function readChartTheme(
   return {
     ...defaults,
     selectedBaseTheme: currentTheme.baseTheme,
+    backgroundColor: workspaceThemeColors(chartThemeMode(currentTheme.baseTheme, mode))
+      .panel,
     fills,
     strokes: strokes.slice(0, fills.length),
     ...currentTheme.params,

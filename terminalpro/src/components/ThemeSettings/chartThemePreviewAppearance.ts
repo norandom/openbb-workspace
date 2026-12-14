@@ -1,4 +1,5 @@
 import { color } from "echarts";
+import { chartThemeMode, workspaceThemeColors } from "../General/Table/workspaceThemeColors";
 import type { ChartThemeState, ThemeMode } from "./chartThemeState";
 
 export function previewColor(value: unknown, label: string): string {
@@ -6,13 +7,6 @@ export function previewColor(value: unknown, label: string): string {
     throw new Error(`${label}: unsupported palette paint. Choose a plain color.`);
   if (!color.parse(value)) throw new Error(`${label}: invalid color '${value}'.`);
   return value;
-}
-
-function mix(foreground: string, background: string, ratio: number): string {
-  const a = color.parse(foreground)!;
-  const b = color.parse(background)!;
-  const rgb = a.slice(0, 3).map((v, i) => Math.round(v * ratio + b[i] * (1 - ratio)));
-  return `rgba(${rgb.join(",")},${a[3] * ratio + b[3] * (1 - ratio)})`;
 }
 
 function numeric(value: unknown, fallback: number, label: string, zero = false) {
@@ -41,13 +35,15 @@ function weight(
 }
 
 export function resolvePreviewAppearance(state: ChartThemeState, mode: ThemeMode) {
-  const dark = state.selectedBaseTheme?.endsWith("-dark") ?? mode === "dark";
+  const baseMode = chartThemeMode(state.selectedBaseTheme, mode);
+  const dark = baseMode === "dark";
+  const colors = workspaceThemeColors(baseMode);
   const paint = (key: keyof ChartThemeState, fallback: string) =>
     state[key] === undefined || state[key] === null || state[key] === ""
       ? fallback
       : previewColor(state[key], String(key));
-  const foreground = paint("foregroundColor", dark ? "#fff" : "#181d1f");
-  const background = paint("backgroundColor", dark ? "#192232" : "white");
+  const foreground = paint("foregroundColor", colors.text);
+  const background = paint("backgroundColor", colors.panel);
   const text = paint("textColor", foreground);
   const chromeText = paint("chromeTextColor", foreground);
   const fontFamily = state.fontFamily || "Verdana, sans-serif";
@@ -55,16 +51,12 @@ export function resolvePreviewAppearance(state: ChartThemeState, mode: ThemeMode
   const fontWeight = weight(state.fontWeight, 400);
   const chrome = {
     color: chromeText,
-    backgroundColor: paint(
-      "chromeBackgroundColor",
-      mix(foreground, background, dark ? 0.07 : 0.02),
-    ),
-    subtleColor: paint("chromeSubtleTextColor", mix(chromeText, background, 0.62)),
+    backgroundColor: paint("chromeBackgroundColor", colors.panel),
+    subtleColor: paint("chromeSubtleTextColor", colors.secondary),
     fontFamily: state.chromeFontFamily || fontFamily,
     fontSize: numeric(state.chromeFontSize, fontSize, "Chrome Font Size"),
     fontWeight: weight(state.chromeFontWeight, fontWeight),
   };
-  const financial = state.selectedBaseTheme?.startsWith("ag-financial");
   return {
     fontFamily,
     fontSize,
@@ -76,24 +68,11 @@ export function resolvePreviewAppearance(state: ChartThemeState, mode: ThemeMode
     padding: numeric(state.padding, 20, "Padding", true),
     backgroundColor:
       mode === "dark" && !state.backgroundColor ? "transparent" : background,
-    accentColor: paint("accentColor", "#2196f3"),
-    borderColor: paint(
-      "borderColor",
-      dark ? mix(foreground, background, 0.216) : color.modifyAlpha(foreground, 0.15),
-    ),
-    subtleTextColor: paint(
-      "subtleTextColor",
-      mix(text, background, dark ? 0.43 : 0.62),
-    ),
-    axisColor: paint("axisColor", mix(foreground, background, dark ? 0.737 : 0.325)),
-    gridLineColor: paint(
-      "gridLineColor",
-      mix(
-        foreground,
-        background,
-        financial ? (dark ? 0.12 : 0.06) : dark ? 0.257 : 0.1,
-      ),
-    ),
+    accentColor: paint("accentColor", colors.stage),
+    borderColor: paint("borderColor", colors.boundary),
+    subtleTextColor: paint("subtleTextColor", colors.secondary),
+    axisColor: paint("axisColor", colors.boundary),
+    gridLineColor: paint("gridLineColor", colors.divider),
     fills: state.fills.map((value, i) => previewColor(value, `Fill ${i + 1}`)),
     strokes: state.strokes.map((value, i) => previewColor(value, `Stroke ${i + 1}`)),
   };

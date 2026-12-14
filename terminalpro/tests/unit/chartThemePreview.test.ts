@@ -117,7 +117,7 @@ describe("native chart settings preview", () => {
       fontFamily: "Verdana, sans-serif",
       fontSize: 12,
       fontWeight: 400,
-      color: "#181d1f",
+      color: "#25364a",
     });
     expect(initial.title.textStyle.fontSize).toBe(17);
     Object.assign(state, {

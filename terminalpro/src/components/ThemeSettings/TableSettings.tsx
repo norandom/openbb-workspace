@@ -81,7 +81,7 @@ function updateState(
   if (currentTheme) {
     updatedState[mode] = {
       ...THEME_DEFAULT,
-      ...((currentTheme.params || {}) as ThemeDefaultParamsT),
+      ...getDefaultAgGridThemeParams(mode, currentTheme.params as ThemeDefaultParamsT),
       selectedIconSet:
         iconSets.find((i) => i.id === currentTheme.iconSet) ?? iconSets[0],
       isReset: false,
