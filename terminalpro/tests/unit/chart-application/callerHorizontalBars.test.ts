@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { changeCallerChartType, resolveCallerChart } from "../../../src/components/General/Table/Chart/caller/chartInputs";
 import { resolveApplicationAppearance } from "../../../src/components/General/Table/Chart/application/effectiveAppearance";
 import { transitionApplicationAxisStructure } from "../../../src/components/General/Table/Chart/application/axisStructure";
+import { initialApplicationSession, synchronizeApplicationSession } from "../../../src/components/General/Table/Chart/application/applicationSessionRuntime";
+import { commitFamilyTransition } from "../../../src/components/General/Table/Chart/application/familyTransition";
 import { sessionFixture } from "./applicationSessionFixture";
 
 const definitions = [
@@ -49,4 +51,24 @@ describe("horizontal family caller transitions", () => {
       if (moved.valid) expect(moved.value.runtime.axes[0]).toMatchObject({ direction: horizontal ? "y" : "x", position: horizontal ? "right" : "top" });
     }
   });
+});
+
+it("takes the new caller's axis orientation after each gallery commit", () => {
+  const fixture = sessionFixture();
+  let inputs = fixture.inputs;
+  let storage = {};
+  let state = initialApplicationSession(storage, inputs, 1);
+  for (const family of ["groupedBar", "groupedColumn"] as const) {
+    const changed = commitFamilyTransition(storage, { ...fixture, inputs, local: state.local }, state.local.baseline, family, undefined, true);
+    if (changed.status !== "ready") throw Error(changed.status);
+    storage = changed.value.storage;
+    const widget = { id: "w", storage: { chartModel: { chartType: family } } };
+    const next = resolveCallerChart(widget, {}, definitions);
+    if (!next.valid) throw Error(next.error);
+    inputs = { ...inputs, family, initialAxes: next.value.initialAxes };
+    state = synchronizeApplicationSession(storage, inputs, {
+      ...state, local: changed.value.local, pendingFamily: family,
+    });
+    expect(state.local.axes).toEqual(next.value.initialAxes);
+  }
 });

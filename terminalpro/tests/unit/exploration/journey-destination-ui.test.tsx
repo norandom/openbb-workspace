@@ -34,7 +34,9 @@ vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", () => ({
     useImperativeHandle(ref, () => ({ navigate: vi.fn() }));
     useEffect(() => props.onResize?.({ width: 800, height: 500 }), []);
     return (
-      <output data-testid="projected-series">
+      <output data-testid="projected-series"
+        data-x-type={[props.options.xAxis].flat()[0]?.type}
+        data-y-type={[props.options.yAxis].flat()[0]?.type}>
         {JSON.stringify(props.options.series)}
       </output>
     );
@@ -458,7 +460,15 @@ it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a
   await screen.findByRole("button", { name: "Add data" });
   await waitFor(() =>
     expect(screen.getByTestId("projected-series")).toHaveTextContent("revenue"),
+    { timeout: 5000 },
   );
+  const renderedChart = () => screen.getByTestId("projected-series");
+  expect(renderedChart()).toHaveAttribute("data-x-type", "category");
+  await press("Grouped Bar");
+  await waitFor(() => expect(renderedChart()).toHaveAttribute("data-y-type", "category"));
+  expect(renderedChart()).toHaveAttribute("data-x-type", "value");
+  await press("Grouped Column");
+  await waitFor(() => expect(renderedChart()).toHaveAttribute("data-x-type", "category"));
   await press("Grouped Bar");
   await screen.findByRole("button", { name: "Grouped Bar. Selected" });
   const grid = await screen.findByRole("grid");

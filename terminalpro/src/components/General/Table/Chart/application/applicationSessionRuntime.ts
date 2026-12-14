@@ -6,6 +6,7 @@ import type {
   ChartStorageOutput,
   RuntimeOptions,
 } from "../compatibility/legacyTypes";
+import { isCartesianFamily, isHorizontalCartesianFamily } from "../echarts/cartesianTypes";
 import { selectOptionBaseline } from "../compatibility/optionState";
 import { isHierarchyChartFamily, isOrdinaryCapture } from "./applicationSessionGuards";
 import {
@@ -257,6 +258,15 @@ export function synchronizeApplicationSession<F extends ApplicationChartFamily>(
     : preference
       ? restoreAxisSettings(baseline.model, state.local.axes)
       : resetAxisSettings(inputs.initialAxes, state.local.axes);
+  // The gallery commits against the previous caller. Its successor supplies
+  // the physical category and value axes for the selected orientation.
+  if (
+    state.pendingFamily === inputs.family &&
+    isCartesianFamily(inputs.family) &&
+    isHorizontalCartesianFamily(state.sourceFamily ?? "") !==
+      isHorizontalCartesianFamily(inputs.family)
+  )
+    axes = cloneDeep(inputs.initialAxes);
   const range = sessionRange(storage, context);
   const before = runtimeSetup(state.local.baseline.model, state.local.range, context);
   const after = runtimeSetup(baseline.model, range, context);
