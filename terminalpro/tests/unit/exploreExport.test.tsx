@@ -316,7 +316,7 @@ async function renderBranch(destination = "dated-evidence", signed = true) {
   const { JourneyLocal } = await import(
     "~/components/General/Table/Chart/JourneyLocal"
   );
-  const { JourneyWorkspaceContext } = await import(
+  const { JourneyWorkspaceContext, openingSnapshot } = await import(
     "~/components/General/Table/Chart/JourneyWorkspace"
   );
   const opening = fixture.opening.selection;
@@ -357,7 +357,7 @@ async function renderBranch(destination = "dated-evidence", signed = true) {
       id: "evidence",
       selection: capture.selection,
       stamp: capture.selection.stamp,
-      snapshot: { selectedKeys: [], window: capture.selection.period },
+      snapshot: openingSnapshot(capture.selection, { kind: "heading" }),
     },
     page: { plan, view },
     capture: {},
