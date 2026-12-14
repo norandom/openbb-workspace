@@ -185,6 +185,9 @@ function Companion(props: CompanionProps) {
         else finish();
       }}
       onKeyDown={(e) => {
+        // Workspace owns the appearance shortcut even while the investigation has focus.
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.keyCode === 77)
+          return;
         e.stopPropagation();
         if (
           e.key === "Escape" &&

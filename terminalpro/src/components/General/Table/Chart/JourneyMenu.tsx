@@ -44,7 +44,7 @@ type SearchRow = {
 function ResultRow({ row }: { row: SearchRow }) {
   const hint = useId();
   return (
-    <LibraryRow className="flex items-center justify-between gap-2">
+    <LibraryRow className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <Button
         size="sm"
         variant="ghost"
@@ -52,12 +52,12 @@ function ResultRow({ row }: { row: SearchRow }) {
         data-search-result
         disabled={!!row.reason}
         aria-describedby={hint}
-        className="h-auto whitespace-normal text-start"
+        className="h-auto max-w-full whitespace-normal break-words text-start disabled:text-ds-text-caption"
         onClick={row.select}
       >
         {row.name}
       </Button>
-      <span id={hint} className="body-xs-regular text-ds-text-caption text-end">
+      <span id={hint} className="body-xs-regular min-w-0 break-words text-ds-text-caption">
         {row.reason || row.outcome}
       </span>
     </LibraryRow>
@@ -138,7 +138,7 @@ export function JourneyMenu({
             ),
           ]);
       }}
-      className="qopenbb-journey-picker flex min-h-0 flex-col gap-2 rounded border border-surface-divider bg-tab-group-bg p-2.5"
+      className="qopenbb-journey-picker flex min-h-0 flex-col gap-2 rounded border border-surface-divider bg-surface-card p-2.5"
     >
       <Input
         ref={input}

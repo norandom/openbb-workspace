@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { beforeAll, expect, it, vi } from "vitest";
@@ -225,6 +225,19 @@ it("previews Income from the mounted source and confirms only an explicit fiscal
   await user.click(add);
   const search = await screen.findByRole("searchbox", { name: "Search destinations" });
   await waitFor(() => expect(search).toHaveFocus());
+  const bubbled = vi.fn();
+  document.addEventListener("keydown", bubbled);
+  try {
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }])
+      fireEvent.keyDown(search, { key: "m", keyCode: 77, ...modifiers });
+    expect(bubbled).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(search, { key: "m", keyCode: 77 });
+    fireEvent.keyDown(search, { key: "k", keyCode: 75, ctrlKey: true });
+    fireEvent.keyDown(search, { key: "M", keyCode: 77, ctrlKey: true, shiftKey: true });
+    expect(bubbled).toHaveBeenCalledTimes(2);
+  } finally {
+    document.removeEventListener("keydown", bubbled);
+  }
   await user.type(search, "income{Enter}");
   expect(await screen.findByText("Request different data")).toBeVisible();
   expect(screen.getByRole("button", { name: "Confirm and open" })).toBeDisabled();

@@ -54,7 +54,9 @@ it("filters the installed catalog and routes compatible series independently of 
   expect(
     screen.getByRole("button", { name: "Prior close" }),
   ).toHaveAccessibleDescription("Add series to chart");
-  expect(screen.getByRole("button", { name: "Volume" })).toBeDisabled();
+  const volume = screen.getByRole("button", { name: "Volume", exact: true });
+  expect(volume).toBeDisabled();
+  expect(volume).toHaveAccessibleDescription("Share count differs from USD per share.");
   await user.type(search, "volume{Enter}");
   expect(onSeries).not.toHaveBeenCalled();
   await user.clear(search);
