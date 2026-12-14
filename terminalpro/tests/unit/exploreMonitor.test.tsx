@@ -111,6 +111,12 @@ it("carries identical checked evidence from a row and history and restores the o
   history.focus();
   fireEvent.click(history);
   const mark = picked.frame;
+  expect(picked.capture?.selection).toMatchObject({
+    origin: "mark",
+    field: data.observations[0].field,
+    subject: { seriesKey: "DFII10" },
+    rows: [{ rowId: sample[1].ref.rowId }],
+  });
   expect(mark.selection.rows.map((r) => [r.ref.rowId, r.amount])).toEqual(
     sample.map((r) => [r.ref.rowId, r.amount]),
   );
@@ -124,6 +130,10 @@ it("carries identical checked evidence from a row and history and restores the o
   table.focus();
   fireEvent.click(table);
   expect(picked.frame.selection).toEqual(mark.selection);
+  expect(picked.capture?.selection).toMatchObject({
+    origin: "watchlist-row",
+    rows: [{ rowId: sample[2].ref.rowId }],
+  });
   history.focus();
   restore?.();
   expect(table).toHaveFocus();

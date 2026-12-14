@@ -3,6 +3,8 @@ import { useContext, useLayoutEffect, useState } from "react";
 import { getOwnedDashboards } from "~/api/dashboard.api";
 import { useWidgetContext } from "~/components/Widget.context";
 import { TabContext } from "~/lib/contexts/TabContext";
+import { captureTable } from "~/lib/exploration/journey/capture";
+import type { Inputs, Listing } from "~/lib/exploration/journey/types";
 import type { SpecialistSource } from "~/lib/exploration/recipe";
 import type { ResearchAccess } from "~/lib/exploration/research";
 import type { SourceRow } from "~/lib/exploration/selection";
@@ -14,11 +16,13 @@ import type { SharedItem } from "~/lib/state/sharedApp";
 import { ExploreEntry } from "./ExploreEntry";
 
 interface Props {
+  listing?: Listing;
+  inputs?: Inputs;
   rows: readonly SourceRow[];
   source: SpecialistSource;
   title: string;
   savedTarget?: boolean;
-  captureReturn?: () => () => void;
+  captureReturn?: (mode?: "journey") => () => boolean | void;
 }
 type Origin = { dashboard: string; widget: string; sourceId: string; kind: string };
 
@@ -102,6 +106,8 @@ export function SpecialistEntry({
   rows,
   source,
   title,
+  listing,
+  inputs,
   savedTarget,
   captureReturn,
 }: Props) {
@@ -116,6 +122,9 @@ export function SpecialistEntry({
     );
   return (
     <ExploreEntry
+      capture={
+        listing && captureTable(selection, source, source.field, listing, inputs)
+      }
       frame={{ selection, title, cutoff: source.cutoff, research }}
       source={source}
       savedTarget={savedTarget}

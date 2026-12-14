@@ -1,17 +1,6 @@
-import isEqual from "lodash.isequal";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import type { ExploreFrame } from "~/components/General/Table/Chart/ExploreEntry";
+import { useEntries } from "./historyEntries";
+import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EChartsHost } from "~/components/General/Table/Chart/echarts/EChartsHost";
-import type { RecipeSource } from "~/lib/exploration/recipe";
 import type { MonitorRequest } from "~/lib/monitor/contract";
 import {
   type Calendars,
@@ -20,14 +9,8 @@ import {
   type Point,
   type Projection,
 } from "./historyOptions";
-import { monitorPlotExport } from "./plotExport";
 import { unitOf } from "./recompute";
-import {
-  instrumentLabel,
-  monitorAccess,
-  monitorOpening,
-  replayMonitor,
-} from "./Tables";
+import { instrumentLabel } from "./Tables";
 import "./history.css";
 
 type Props = { points: Point[]; current: Point; select: (id: string) => void };
@@ -178,166 +161,6 @@ function Chart({
       </div>
     </div>
   );
-}
-
-type EntryProps = {
-  frame: ExploreFrame;
-  source: Extract<RecipeSource, { widget: "qopenbb_market_monitor" }>;
-  history: boolean;
-  request: MonitorRequest;
-};
-function captureReturn() {
-  const button = document.activeElement;
-  const surface = button?.closest(".monitor-surface");
-  const offsets = Array.from(
-    surface?.querySelectorAll<HTMLElement>(".monitor-table,.monitor-body") ?? [],
-    (node) => ({ node, top: node.scrollTop, left: node.scrollLeft }),
-  );
-  return () => {
-    if (button instanceof HTMLElement && button.isConnected)
-      button.focus({ preventScroll: true });
-    for (const { node, top, left } of offsets) {
-      node.scrollTop = top;
-      node.scrollLeft = left;
-    }
-  };
-}
-const Entry = lazy(async () => {
-  const { ExploreEntry, useReopenSource } = await import(
-    "~/components/General/Table/Chart/ExploreEntry"
-  );
-  function HistoryEntry({ frame, source, request }: EntryProps) {
-    const saved = useReopenSource();
-    const target =
-      saved?.widget === source.widget && saved.role === source.role ? saved : undefined;
-    const different = target && !isEqual(target, source) ? target : undefined;
-    const [replay, set] = useState<{
-      target: typeof different;
-      parent: AbortSignal;
-      frame?: ExploreFrame;
-      error?: string;
-    }>();
-    const parent = frame.research.signal;
-    useEffect(() => {
-      if (!different) {
-        set(undefined);
-        return;
-      }
-      const scope = new AbortController();
-      const clear = () => scope.abort();
-      parent.addEventListener("abort", clear);
-      if (!parent.aborted)
-        replayMonitor(different, request, scope).then(
-          (frame) => {
-            if (!scope.signal.aborted) set({ target: different, parent, frame });
-          },
-          () => {
-            if (!scope.signal.aborted)
-              set({
-                target: different,
-                parent,
-                error: "The saved observations are unavailable.",
-              });
-          },
-        );
-      return () => {
-        parent.removeEventListener("abort", clear);
-        clear();
-      };
-    }, [different, request, parent]);
-    if (different) {
-      if (replay?.target !== different || replay.parent !== parent)
-        return <span role="status">Loading saved observations…</span>;
-      if (!replay.frame || parent.aborted)
-        return (
-          <span role="alert">
-            {replay.error ?? "The saved observations are unavailable."}
-          </span>
-        );
-      return (
-        <ExploreEntry
-          frame={replay.frame}
-          source={different}
-          savedTarget
-          captureReturn={captureReturn}
-        />
-      );
-    }
-    return (
-      <ExploreEntry
-        frame={frame}
-        source={source}
-        savedTarget={!!target}
-        captureReturn={captureReturn}
-      />
-    );
-  }
-  return {
-    default: (props: EntryProps) =>
-      props.history ? (
-        <HistoryEntry {...props} />
-      ) : (
-        <ExploreEntry
-          frame={props.frame}
-          source={props.source}
-          captureReturn={captureReturn}
-        />
-      ),
-  };
-});
-
-function useEntries(
-  projection: Projection,
-  current: Point | undefined,
-  request: MonitorRequest,
-  revision: string,
-  enabled: boolean,
-) {
-  const opening = useMemo(
-    () =>
-      enabled && current
-        ? monitorOpening(projection, current, request, revision)
-        : undefined,
-    [enabled, projection, current, request, revision],
-  );
-  const [grant, setGrant] = useState<{
-    opening: NonNullable<typeof opening>;
-    research: ExploreFrame["research"];
-  }>();
-  useLayoutEffect(() => {
-    if (!opening) {
-      setGrant(undefined);
-      return;
-    }
-    const scope = new AbortController();
-    setGrant({ opening, research: monitorAccess(opening, request.role, scope) });
-    return () => scope.abort();
-  }, [opening, request.role]);
-  if (!opening || grant?.opening !== opening || !request.selected) return {};
-  const { start, end, cutoff } = request.window;
-  const source = {
-    widget: "qopenbb_market_monitor" as const,
-    role: request.role,
-    instrument: request.selected,
-    comparison: request.comparison,
-    start,
-    end,
-    cutoff,
-  };
-  const frame = {
-    title: `Explore ${instrumentLabel(request.selected)}`,
-    cutoff,
-    benchmark: request.comparison ?? undefined,
-    selection: opening.selection,
-    research: grant.research,
-    exportPlotted: monitorPlotExport(opening, request, grant.research.signal),
-  };
-  const entry = (history: boolean) => (
-    <Suspense fallback={null}>
-      <Entry history={history} source={source} frame={frame} request={request} />
-    </Suspense>
-  );
-  return { history: entry(true), row: entry(false) };
 }
 
 const noCalendars: Calendars = [];

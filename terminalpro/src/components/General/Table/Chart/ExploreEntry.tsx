@@ -1,5 +1,5 @@
 import isEqual from "lodash.isequal";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useWidgetContext } from "~/components/Widget.context";
 import { useTabContext } from "~/lib/contexts/TabContext";
 import { loadPersonal } from "~/lib/exploration/personal";
@@ -12,6 +12,8 @@ import {
 import type { ResearchAccess } from "~/lib/exploration/research";
 import { usePersonalReplay } from "~/lib/exploration/usePersonalReplay";
 import { useAuthStore } from "~/lib/state/auth";
+import { JourneyEntryContext, journeyOpening } from "./JourneyEntryContext";
+import type { Capture } from "~/lib/exploration/journey/capture";
 import { Explore, type ExploreProps } from "./Explore";
 
 export type ExploreFrame = Pick<
@@ -19,10 +21,11 @@ export type ExploreFrame = Pick<
   "title" | "selection" | "cutoff" | "benchmark" | "exportPlotted"
 > & { research: ResearchAccess };
 type Entry = {
+  capture?: Capture;
   frame: ExploreFrame;
   source: RecipeSource;
   savedTarget?: boolean;
-  captureReturn?: () => () => void;
+  captureReturn?: (mode?: "journey") => () => boolean | void;
   label?: string;
 };
 type Origin = InvestigationRecipe["origin"];
@@ -30,7 +33,7 @@ type Origin = InvestigationRecipe["origin"];
 function useOrigin(): Origin {
   const { tabId, currentTab } = useTabContext();
   const { uuid } = useWidgetContext();
-  return { dashboard: tabId, tab: currentTab, widget: uuid };
+  return { dashboard: tabId, tab: currentTab, widget: uuid ?? "" };
 }
 function useSaved(enabled: boolean) {
   const origin = useOrigin();
@@ -73,7 +76,7 @@ type Opening = {
   frame: ExploreFrame;
   source: RecipeSource;
   initial?: EditorCapture;
-  restore?: () => void;
+  restore?: () => boolean | void;
 };
 type Review = {
   opening: Opening;
@@ -167,7 +170,14 @@ function useEntryOpening(
       request.current?.abort();
     };
   }, [signal, user, revision, replayId]);
-  async function begin(saved?: InvestigationRecipe) {
+  async function begin(
+    saved?: InvestigationRecipe,
+    journey?: {
+      frame: ExploreFrame;
+      source: RecipeSource;
+      open: (restore?: Opening["restore"]) => void;
+    },
+  ) {
     if (request.current || signal.aborted || !user?.token) return;
     const controller = new AbortController();
     request.current = controller;
@@ -175,12 +185,17 @@ function useEntryOpening(
     report("");
     try {
       const result = await prepare(
-        { frame, source, restore: captureReturn?.() },
+        {
+          frame: journey?.frame ?? frame,
+          source: journey?.source ?? source,
+          restore: captureReturn?.(journey ? "journey" : undefined),
+        },
         saved,
         controller.signal,
       );
       if (controller.signal.aborted || signal.aborted) return;
-      if (result.review) preview(result.review);
+      if (journey) journey.open(result.opening.restore);
+      else if (result.review) preview(result.review);
       else open(result.opening);
     } catch (error) {
       if (!controller.signal.aborted) report((error as Error).message);
@@ -197,10 +212,12 @@ function useEntryOpening(
 export function ExploreEntry({
   frame,
   source,
+  capture,
   savedTarget = false,
   captureReturn,
   label = "Explore",
 }: Entry) {
+  const launch = useContext(JourneyEntryContext);
   const saved = useSaved(savedTarget);
   const replay = usePersonalReplay();
   const origin = useOrigin();
@@ -219,6 +236,27 @@ export function ExploreEntry({
     launched.current = saved.recipe;
     void latest.current(saved.recipe);
   }, [saved?.recipe]);
+  function start() {
+    const button = trigger.current;
+    if (!launch || !capture || !origin.widget || saved || !button)
+      return begin(saved?.recipe);
+    const scoped = journeyOpening(frame, source, capture);
+    if (!scoped) return;
+    return begin(undefined, {
+      ...scoped,
+      open: (restore) =>
+        launch({
+          ...capture,
+          ...scoped,
+          origin,
+          trigger: button,
+          restore: () => {
+            if (!button.isConnected || frame.research.signal.aborted) return;
+            if (restore?.() !== true) button.focus({ preventScroll: true });
+          },
+        }),
+    });
+  }
   function close() {
     open(undefined);
     preview(undefined);
@@ -235,7 +273,7 @@ export function ExploreEntry({
         className="qopenbb-explore-entry"
         ref={trigger}
         disabled={waiting || frame.research.signal.aborted}
-        onClick={() => begin(saved?.recipe)}
+        onClick={start}
       >
         {label}
       </button>

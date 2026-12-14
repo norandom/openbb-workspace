@@ -1,6 +1,7 @@
 import type { GridApi } from "ag-grid-community";
 import { type RefObject, useLayoutEffect, useMemo, useState } from "react";
 import type { EvidenceLifecycle } from "~/lib/companyResearch/financialEnvelope";
+import { captureTable } from "~/lib/exploration/journey/capture";
 import { ExploreEntry, useReopenSource } from "./Chart/ExploreEntry";
 import {
   FRED_WIDGET,
@@ -16,22 +17,51 @@ export const tableRowSelection = {
   enableClickSelection: true,
 } as const;
 
-export function captureTableReturn(api: GridApi | undefined, pane: HTMLElement | null) {
+export function captureTableReturn(
+  api: GridApi | undefined,
+  pane: HTMLElement | null,
+  mode?: "journey",
+) {
   const cell = api?.getFocusedCell();
-  const id = cell && api?.getDisplayedRowAtIndex(cell.rowIndex)?.id;
-  const scroll = Array.from(
+  const row = cell && api?.getDisplayedRowAtIndex(cell.rowIndex);
+  const id = row?.id;
+  const data = row?.data;
+  const viewports = Array.from(
     pane?.querySelectorAll<HTMLElement>(
       ".ag-body-viewport, .ag-center-cols-viewport",
     ) ?? [],
-  ).map((element) => ({ element, top: element.scrollTop, left: element.scrollLeft }));
+  );
+  const positions = () =>
+    viewports.map((element) => ({
+      element,
+      top: element.scrollTop,
+      left: element.scrollLeft,
+    }));
+  const opening = positions();
   return () => {
     if (!api || api.isDestroyed()) return;
-    const index = id != null ? api.getRowNode(id)?.rowIndex : null;
-    if (cell && index != null) api.setFocusedCell(index, cell.column.getColId());
-    for (const { element, top, left } of scroll) {
+    const target = id != null ? api.getRowNode(id) : undefined;
+    const index = target?.rowIndex;
+    const now = api.getFocusedCell();
+    const original =
+      cell && target?.data === data && index != null
+        ? { ...cell, rowIndex: index }
+        : undefined;
+    const moved =
+      now &&
+      (!cell ||
+        now.rowIndex !== cell.rowIndex ||
+        now.column !== cell.column ||
+        now.rowPinned !== cell.rowPinned);
+    const focus = mode === "journey" && moved ? now : original;
+    if (!focus) return false;
+    const offsets = mode === "journey" ? positions() : opening;
+    api.setFocusedCell(focus.rowIndex, focus.column.getColId(), focus.rowPinned);
+    for (const { element, top, left } of offsets) {
       element.scrollTop = top;
       element.scrollLeft = left;
     }
+    return true;
   };
 }
 
@@ -51,14 +81,24 @@ export function useTableRevision(api?: GridApi) {
   return revision;
 }
 
-function visibleFredRows(api: GridApi, rows: readonly Record<string, unknown>[]) {
+function visibleFredRows(
+  api: GridApi,
+  rows: readonly Record<string, unknown>[],
+  fields: string[],
+) {
   const indices: number[] = [];
   const selected = api.getSelectedNodes().length > 0;
   let matched = true;
   api.forEachNodeAfterFilterAndSort((node) => {
     if (selected && !node.isSelected()) return;
     const index = node.sourceRowIndex;
-    if (rows[index]?.date !== node.data?.date) matched = false;
+    if (
+      !node.data ||
+      !rows[index] ||
+      rows[index].date !== node.data.date ||
+      fields.some((key) => rows[index][key] !== node.data[key])
+    )
+      matched = false;
     indices.push(index);
   });
   return matched ? indices : [];
@@ -87,7 +127,7 @@ export function FredActions({
     const field = cell && fields.includes(cell) ? cell : fields[0];
     const indices = saved
       ? evidence.originalRows.map((_, index) => index)
-      : visibleFredRows(api!, evidence.originalRows);
+      : visibleFredRows(api!, evidence.originalRows, fields);
     return fredSelection(evidence, field, indices);
   }, [source, evidence, saved, api, revision]);
   if (error) return <span role="alert">{error}</span>;
@@ -133,9 +173,16 @@ export function FredActions({
           cutoff: source.cutoff,
           research,
         }}
+        capture={captureTable(
+          selection,
+          source,
+          source.symbol.includes(",")
+            ? api?.getFocusedCell()?.column.getColId()
+            : ref.field,
+        )}
         source={source}
         savedTarget={!!saved}
-        captureReturn={() => captureTableReturn(api, pane.current)}
+        captureReturn={(mode) => captureTableReturn(api, pane.current, mode)}
       />
     </div>
   );

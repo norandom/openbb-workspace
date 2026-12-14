@@ -7,6 +7,7 @@ import { commoditiesView } from "./Commodities";
 import { type Display, project, type Scale } from "./display";
 import { equitiesView } from "./Equities";
 import { verifiedGuide } from "./guide";
+import { useSharedRowEntry } from "./historyEntries";
 import { useHistory } from "./History";
 import type { Navigation } from "./Host";
 import { useInspector } from "./Inspector";
@@ -219,6 +220,15 @@ export function useLive(navigation: Navigation) {
     (chartPanel ?? primary)?.status === "ready",
   );
   const { focus, history, owner, inspected, inspect } = selection;
+  const sharedSource = publications.find(
+    (p) => p.request.selected === context.selected,
+  );
+  const sharedRow = useSharedRowEntry(
+    sharedSource?.projection ?? empty,
+    sharedSource?.request ?? selection.focus?.request ?? { ...context, generation: 0 },
+    sharedSource?.snapshot.revision ?? "",
+    !!range.chart && primary?.status === "ready",
+  );
   const openIssuer = useOpenIssuer(focus?.request, focus?.snapshot);
   const input = (p: Publication) => ({
     ...p,
@@ -305,7 +315,7 @@ export function useLive(navigation: Navigation) {
         {history.history}
       </>
     ),
-    rowExplore: history.rowExplore,
+    rowExplore: range.chart ? sharedRow : history.rowExplore,
     source: selection.source,
     ...controls,
     ...inspector,

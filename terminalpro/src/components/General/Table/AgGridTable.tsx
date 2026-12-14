@@ -15,6 +15,8 @@ import { useWidgetContext } from "~/components/Widget.context";
 import ObservationInspector from "~/components/Widgets/CompanyResearch/ObservationInspector";
 import { FINANCIAL_RATIOS } from "~/components/Widgets/Equity/ComparisonAnalysis/constants";
 import { useStateReducer } from "~/hooks/useStateReducer";
+import { tableListing, nativeInputs } from "~/lib/exploration/journey/capture";
+import type { Listing } from "~/lib/exploration/journey/types";
 import type { FinancialEvidence } from "~/lib/companyResearch/financialEnvelope";
 import { galleryDatasets, type SpecialistSource } from "~/lib/exploration/recipe";
 
@@ -229,6 +231,11 @@ export default function AgGridTable() {
       )}
       {native && (
         <NativeActions
+          listing={
+            lifecycle.status === "success"
+              ? tableListing(reconciliation?.selection)
+              : undefined
+          }
           evidence={lifecycle.evidence}
           pane={pane}
           widget={String(widget.widgetId)}
@@ -300,10 +307,12 @@ function LiveDestination({ symbol }: { symbol: string }) {
 export function NativeActions({
   widget,
   evidence,
+  listing,
   pane,
 }: {
   widget: string;
   evidence: FinancialEvidence | null;
+  listing?: Listing;
   pane: RefObject<HTMLElement | null>;
 }) {
   const { gridRef } = useAgGridContext();
@@ -370,10 +379,16 @@ export function NativeActions({
       </span>
       <SpecialistEntry
         title={`${label} · ${edition.kind === "gallery" ? edition.revision : included[0].ref.basis}`}
+        listing={listing}
+        inputs={
+          edition.kind !== "gallery"
+            ? nativeInputs(edition.meta.effective_query)
+            : undefined
+        }
         rows={measures}
         source={source}
         savedTarget={!!saved}
-        captureReturn={() => captureTableReturn(api, pane.current)}
+        captureReturn={(mode) => captureTableReturn(api, pane.current, mode)}
       />
       {edition.kind === "gallery" && <LiveDestination symbol={symbol} />}
     </div>
