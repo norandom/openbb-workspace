@@ -1,18 +1,19 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useWidgetContext } from "~/components/Widget.context";
 import { createTransfer } from "~/lib/exploration/journey/transfer";
+import type { ConfirmedPlan } from "~/lib/exploration/journey/types";
 import { useBackendConnectorStore } from "~/lib/state/backendConnector";
 import {
   checkedBinding,
   controlEdits,
   readDestination,
-  type ReadResult,
   type ReadBinding,
+  type ReadResult,
 } from "./journeyAcquisition";
 import type { JourneyDestinationProps } from "./JourneyHost";
 import { JourneyPreview } from "./JourneyPreview";
-import { JourneyWidget } from "./JourneyWidget";
-import type { ConfirmedPlan } from "~/lib/exploration/journey/types";
+import { CheckedReceipt, matchesReceipt } from "./JourneyReceipt";
+import { useJourneyWorkspace, type JourneyPage } from "./JourneyWorkspace";
 
 const messages = {
   cutoff: "Historical availability cannot be verified.",
@@ -23,8 +24,15 @@ const messages = {
   invalid: "The response could not be verified against the confirmed inputs.",
   temporary: "The provider request failed. Retry this destination.",
 };
-function useBoundRead(props: JourneyDestinationProps, plan: ConfirmedPlan) {
+function useBoundRead(
+  props: JourneyDestinationProps,
+  plan: ConfirmedPlan,
+  ownerId?: string,
+) {
   const { entry, tree, readContext } = props;
+  const workspace = useJourneyWorkspace();
+  const opening =
+    workspace?.pages.get(ownerId ?? tree.activeId)?.plan.source ?? entry.selection;
   const {
     widget: { sourceId },
   } = useWidgetContext();
@@ -32,21 +40,27 @@ function useBoundRead(props: JourneyDestinationProps, plan: ConfirmedPlan) {
     if (entry.frame.research.signal.aborted || !sourceId) return;
     return checkedBinding({
       plan,
-      opening: entry.selection,
+      opening,
       context: readContext(),
       source: useBackendConnectorStore.getState().getApiSourceById(sourceId),
-      stepId: tree.activeId,
+      stepId: ownerId ?? tree.activeId,
     });
-  }, [entry, plan, tree.activeId, sourceId, readContext]);
+  }, [entry, plan, tree.activeId, sourceId, readContext, ownerId, opening]);
 }
 function Response({
   plan,
   read,
   separateCurrent,
   entry,
+  owner,
+  children,
+  reuse,
 }: Pick<JourneyDestinationProps, "plan" | "entry"> & {
   read: ReadBinding;
   separateCurrent: boolean;
+  owner?: JourneyPage;
+  reuse?: JourneyPage["receipt"];
+  children?: ReactNode;
 }) {
   const [attempt, retry] = useState(0);
   const [state, set] = useState<{
@@ -66,7 +80,9 @@ function Response({
         );
       let value: ReadResult = { status: "denied" };
       if (await authorized()) {
-        value = await readDestination(plan, read, signal, undefined, separateCurrent);
+        value =
+          reuse ??
+          (await readDestination(plan, read, signal, undefined, separateCurrent));
         if (!signal.aborted && !(await authorized())) value = { status: "denied" };
         if (!signal.aborted && !read()) value = { status: "changed" };
       }
@@ -77,7 +93,7 @@ function Response({
         set({ value: { status: "temporary" }, identity: read, attempt });
     });
     return () => request.abort();
-  }, [entry, read, plan, attempt, separateCurrent]);
+  }, [entry, read, plan, attempt, separateCurrent, reuse]);
   const binding = read();
   if (!binding) return <p role="alert">{messages.changed}</p>;
   const value =
@@ -90,7 +106,41 @@ function Response({
           {value.status === "numeric" ? value.stamp.revision : value.revision} · Current
           provider edition
         </p>
-        <JourneyWidget binding={binding} receipt={value} />
+        <CheckedReceipt
+          binding={binding}
+          receipt={value}
+          plan={plan}
+          owner={owner}
+          recheck={async (review) => {
+            const signal = AbortSignal.any([entry.frame.research.signal, review]);
+            const allowed = await entry.frame.research.authorize(
+              "dated-evidence",
+              entry.frame.selection.rows,
+              signal,
+            );
+            if (!allowed || signal.aborted) return false;
+            const current = await readDestination(
+              plan,
+              read,
+              signal,
+              undefined,
+              separateCurrent,
+            );
+            return (
+              (current.status === "numeric" || current.status === "documents") &&
+              matchesReceipt(value, current) &&
+              (await entry.frame.research.authorize(
+                "dated-evidence",
+                entry.frame.selection.rows,
+                signal,
+              )) &&
+              !signal.aborted &&
+              !!read()
+            );
+          }}
+        >
+          {children}
+        </CheckedReceipt>
       </>
     );
   return (
@@ -102,10 +152,38 @@ function Response({
     </>
   );
 }
+export function JourneyCheckedLocal({
+  owner,
+  ownerId,
+  children,
+  ...props
+}: JourneyDestinationProps & {
+  owner: JourneyPage;
+  ownerId: string;
+  children: ReactNode;
+}) {
+  const read = useBoundRead(props, owner.plan, ownerId);
+  const page = useJourneyWorkspace()?.page;
+  return (
+    <Response
+      read={read}
+      plan={owner.plan}
+      entry={props.entry}
+      separateCurrent={owner.separateCurrent}
+      owner={owner}
+      reuse={page?.revisit ? undefined : page?.parentReceipt}
+    >
+      {children}
+    </Response>
+  );
+}
 export function JourneyDestination(props: JourneyDestinationProps) {
-  const [plan, apply] = useState(props.plan);
+  const workspace = useJourneyWorkspace();
+  const [localPlan, apply] = useState(props.plan);
   const [editing, edit] = useState(false);
-  const [current, openCurrent] = useState(false);
+  const [localCurrent, openCurrent] = useState(false);
+  const plan = workspace?.page?.plan ?? localPlan;
+  const current = workspace?.page?.separateCurrent ?? localCurrent;
   const read = useBoundRead(props, plan);
   const planner = useMemo(() => createTransfer(props.readContext), [props.readContext]);
   const definition = props.readContext().catalog.find((d) => d.id === plan.destination);
@@ -126,7 +204,8 @@ export function JourneyDestination(props: JourneyDestinationProps) {
           definition.parameters.map((p) => p.name),
         )}
         confirm={(p) => {
-          apply(p);
+          if (workspace) workspace.open({ plan: p, separateCurrent: false });
+          else apply(p);
           edit(false);
           openCurrent(false);
         }}
@@ -150,14 +229,26 @@ export function JourneyDestination(props: JourneyDestinationProps) {
             Availability as of {plan.inputs.cutoff} is unverified. Historical values are
             withheld.
           </p>
-          <button type="button" onClick={() => openCurrent(true)}>
+          <button
+            type="button"
+            onClick={() =>
+              workspace
+                ? workspace.open({ plan, separateCurrent: true })
+                : openCurrent(true)
+            }
+          >
             Open separate current-data view
           </button>
         </>
       ) : (
         <section aria-label="Current data">
           {current && (
-            <button type="button" onClick={() => openCurrent(false)}>
+            <button
+              type="button"
+              onClick={() =>
+                workspace ? workspace.navigate("back") : openCurrent(false)
+              }
+            >
               Return to historical view
             </button>
           )}

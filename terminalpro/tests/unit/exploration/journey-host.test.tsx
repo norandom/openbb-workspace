@@ -126,7 +126,7 @@ function MountedMonitor({
       },
     },
     state: { window: { start: ref.period, end: ref.period, cutoff: ref.period } },
-  } as MonitorSlot;
+  } as unknown as MonitorSlot;
   return (
     <SlotContext.Provider value={slot}>
       <Surface
@@ -306,4 +306,30 @@ it("checks the live opening at admission and keeps a separately authorized branc
   expect(screen.getByText("Admitted frozen branch")).toBeVisible();
   act(() => child.abort());
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("parks a branch, returns through its breadcrumb and follows the preferred child", async () => {
+  install();
+  const user = userEvent.setup();
+  const restore = vi.fn();
+  render(
+    <JourneyHost renderDestination={() => <p>Income view</p>}>
+      <MountedMonitor restore={restore} />
+    </JourneyHost>,
+  );
+  await user.click(screen.getByRole("button", { name: "Explore selected row" }));
+  await user.type(await screen.findByRole("searchbox"), "income{Enter}");
+  await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "5");
+  await user.click(screen.getByRole("button", { name: "Confirm and open" }));
+  await screen.findByText("Income view");
+  await user.click(screen.getByRole("button", { name: "Minimize" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(restore).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Reopen investigation" }));
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(await screen.findByRole("searchbox")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Forward" }));
+  expect(await screen.findByText("Income view")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Return to source" }));
+  expect(restore).toHaveBeenCalledTimes(1);
 });

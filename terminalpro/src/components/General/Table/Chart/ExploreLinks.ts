@@ -32,7 +32,7 @@ type State = {
   view: SelectionView;
   inspection: ReadyInspection | null;
   excluded: boolean;
-  plotSelection: boolean;
+  inspectedAs: "row" | "mark" | "inherited-mark";
   filters: string;
   label?: string;
 };
@@ -41,7 +41,7 @@ function inspect(view: SelectionView, markId: string) {
   return view.inspect({ kind: "inspect", revision: view.revision, markId });
 }
 
-export function useExploreLinks(opening: SelectionView) {
+export function useExploreLinks(opening: SelectionView, inheritedMark = false) {
   const [state, setState] = useState<State>(() => ({
     view: subset(
       opening,
@@ -50,7 +50,7 @@ export function useExploreLinks(opening: SelectionView) {
     ),
     inspection: opening.inspector,
     excluded: false,
-    plotSelection: false,
+    inspectedAs: inheritedMark && opening.inspector ? "inherited-mark" : "row",
     filters: "{}",
   }));
   const current = useRef(state);
@@ -98,7 +98,7 @@ export function useExploreLinks(opening: SelectionView) {
           ...old,
           inspection,
           excluded: false,
-          plotSelection: false,
+          inspectedAs: "row",
           label: undefined,
         });
     },
@@ -111,7 +111,7 @@ export function useExploreLinks(opening: SelectionView) {
         ...current.current,
         inspection,
         excluded: false,
-        plotSelection: true,
+        inspectedAs: "mark",
         label,
       });
     },
@@ -120,10 +120,10 @@ export function useExploreLinks(opening: SelectionView) {
   const reconcile = useCallback(
     (view: SelectionView, marks?: SelectionView) => {
       const old = current.current;
-      if (view !== old.view || !old.plotSelection || !old.inspection) return;
+      if (view !== old.view || old.inspectedAs !== "mark" || !old.inspection) return;
       const retained = marks && inspect(marks, old.inspection.binding.markId);
       if (retained?.status !== "ready")
-        commit({ ...old, inspection: null, excluded: false, plotSelection: false });
+        commit({ ...old, inspection: null, excluded: false, inspectedAs: "row" });
     },
     [commit],
   );

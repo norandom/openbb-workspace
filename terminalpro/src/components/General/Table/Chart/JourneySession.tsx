@@ -1,3 +1,4 @@
+import { useAdmission } from "./JourneyAdmission";
 import {
   lazy,
   Suspense,
@@ -7,29 +8,27 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
-import isEqual from "lodash.isequal";
-import { isNative } from "~/lib/exploration/journey/mappings";
 import { createPortal } from "react-dom";
-import {
-  activeStep,
-  createHistory,
-  historyReducer,
-} from "~/lib/exploration/journey/history";
+import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
+import { isNative } from "~/lib/exploration/journey/mappings";
 import { createTransfer } from "~/lib/exploration/journey/transfer";
-import type { ConfirmedPlan, Snapshot } from "~/lib/exploration/journey/types";
-import { Explore } from "./Explore";
-import { ExploreResearchWidget } from "./ExploreResearchWidget";
+import type { Step } from "~/lib/exploration/journey/types";
+import "./journey.css";
+import { JourneyBranchContext, type BranchSource } from "./JourneyBranch";
 import type { JourneyEntry } from "./JourneyEntryContext";
 import type { JourneyDestinationProps } from "./JourneyHost";
-import { JourneyMenu } from "./JourneyMenu";
-import { displayValue } from "./JourneyPreview";
 import { useJourneyLibrary } from "./JourneyLibrary";
+import { JourneyLocal } from "./JourneyLocal";
+import { JourneyMenu } from "./JourneyMenu";
+import { JourneyNavigation, useJourneyLocation } from "./JourneyNavigation";
+import { displayValue } from "./JourneyPreview";
+import { JourneyWorkspaceContext, useJourneyState } from "./JourneyWorkspace";
 import { useExploreAccess } from "./useExploreAccess";
-import "./journey.css";
 
 const JourneyDestination = lazy(() =>
-  import("./JourneyDestination").then((m) => ({ default: m.JourneyDestination })),
+  import("./JourneyDestination").then((m) => ({
+    default: m.JourneyDestination,
+  })),
 );
 
 type Props = {
@@ -37,71 +36,6 @@ type Props = {
   close: () => void;
   renderDestination?: (props: JourneyDestinationProps) => ReactNode;
 };
-
-function openingTree(entry: JourneyEntry) {
-  const { selection, focus } = entry;
-  const snapshot: Snapshot = {
-    chart: null,
-    axes: { x: null, y: [] },
-    comparison: selection.inputs.benchmark ?? null,
-    filters: [],
-    selectedKeys: selection.rows.map((r) => r.rowId),
-    window: selection.inputs.window ?? selection.period,
-    scroll: { top: 0, left: 0 },
-    focus,
-  };
-  return createHistory({
-    id: crypto.randomUUID(),
-    destination: entry.source.widget,
-    selection,
-    stamp: selection.stamp,
-    snapshot,
-  });
-}
-
-function Destination({
-  entry,
-  plan,
-  close,
-  renderDestination,
-  ...rest
-}: JourneyDestinationProps & Pick<Props, "renderDestination" | "close">) {
-  const { frame } = entry;
-  if (plan.destination === "chart-editor")
-    return (
-      <Explore
-        {...frame}
-        returnFocus={entry.trigger}
-        onClose={close}
-        onReturn={entry.restore}
-        personal={{
-          origin: entry.origin,
-          source: entry.source,
-          research: frame.research,
-        }}
-      />
-    );
-  if (plan.destination === "dated-evidence" || plan.destination === "research-chart")
-    return (
-      <ExploreResearchWidget
-        widget={plan.destination}
-        rows={frame.selection.rows}
-        cutoff={frame.cutoff}
-        next={() => null}
-      />
-    );
-  if (renderDestination) return <>{renderDestination({ entry, plan, ...rest })}</>;
-  return (
-    <Suspense fallback={<p role="status">Opening widget…</p>}>
-      <JourneyDestination
-        key={rest.tree.activeId}
-        {...rest}
-        entry={entry}
-        plan={plan}
-      />
-    </Suspense>
-  );
-}
 
 export default function JourneySession(props: Props) {
   const { entry } = props;
@@ -129,20 +63,29 @@ function AuthorizedSession(props: Props & { independent: JourneyEntry }) {
   return <Companion {...props} readContext={readContext} />;
 }
 
-function Companion({
-  entry,
-  close,
-  readContext,
-  renderDestination,
-  independent,
-}: Props &
-  Pick<JourneyDestinationProps, "readContext"> & { independent: JourneyEntry }) {
+type CompanionProps = Props &
+  Pick<JourneyDestinationProps, "readContext"> & { independent: JourneyEntry };
+function Companion(props: CompanionProps) {
+  const { entry, independent, close, readContext } = props;
+  const workspace = useJourneyState(entry);
+  const { tree, step, page } = workspace;
   const transfer = useMemo(() => createTransfer(readContext), [readContext]);
-  const [tree, setTree] = useState(() => openingTree(entry));
-  const [active, setActive] = useState<ConfirmedPlan>();
-  const native = !!active && isNative(active.destination);
+  const [menu, choose] = useState<BranchSource>();
+  const [minimized, minimize] = useState(false);
+  const launcher = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
-    if (native) return;
+    if (minimized) launcher.current?.focus({ preventScroll: true });
+  }, [minimized]);
+  const panel = useRef<HTMLDialogElement>(null);
+  useJourneyLocation(workspace, panel, minimized);
+  const source = menu ?? {
+    selection: entry.selection,
+    view: entry.frame.selection,
+  };
+  const admission = useAdmission(props, workspace, source, () => choose(undefined));
+  const root = step.id === tree.rootId;
+  useLayoutEffect(() => {
+    if (!root || tree.steps.size > 1) return;
     const signal = entry.frame.research.signal;
     if (signal.aborted) {
       close();
@@ -150,103 +93,41 @@ function Companion({
     }
     signal.addEventListener("abort", close);
     return () => signal.removeEventListener("abort", close);
-  }, [native, entry, close]);
-  const [message, report] = useState("");
-  const [waiting, wait] = useState(false);
-  const scope = useRef<AbortController>();
-  const panel = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useLayoutEffect(() => {
-    const dialog = panel.current!;
-    dialog.showModal();
-    dialog.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
-    return () => {
-      scope.current?.abort();
-      dialog.close();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (active) heading.current?.focus();
-  }, [active]);
+  }, [root, tree.steps.size, entry, close]);
   function finish() {
-    scope.current?.abort();
     panel.current?.close();
     close();
     entry.restore();
   }
-  async function confirm(plan: ConfirmedPlan) {
-    if (scope.current) return;
-    const controller = new AbortController();
-    scope.current = controller;
-    wait(true);
-    report("");
-    const current = entry.frame;
-    const signal = AbortSignal.any([controller.signal, current.research.signal]);
-    try {
-      const kind =
-        plan.destination === "research-chart" ? "research-chart" : "dated-evidence";
-      const permitted = await current.research.authorize(
-        kind,
-        current.selection.rows,
-        signal,
-      );
-      if (signal.aborted) return;
-      if (!permitted) {
-        report("Access to this destination is unavailable.");
-        return;
-      }
-      const catalog = readContext();
-      if (
-        !isEqual(entry.readOpening(), plan.source) ||
-        catalog.accessRevision !== plan.accessRevision ||
-        (plan.definitionRevision !== null &&
-          !catalog.catalog.some(
-            (d) =>
-              d.id === plan.destination &&
-              d.available &&
-              d.revision === plan.definitionRevision,
-          ))
-      ) {
-        report("The plan changed. Choose the destination again to review it.");
-        return;
-      }
-      const root = tree.steps.get(tree.rootId)!;
-      const parent =
-        tree.activeId === root.id
-          ? tree
-          : historyReducer(tree, {
-              type: "breadcrumb",
-              id: root.id,
-              snapshot: activeStep(tree).snapshot,
-            });
-      setTree(
-        historyReducer(parent, {
-          type: "open",
-          snapshot: root.snapshot,
-          child: {
-            id: crypto.randomUUID(),
-            destination: plan.destination,
-            selection: entry.selection,
-            stamp: entry.selection.stamp,
-            snapshot: root.snapshot,
-          },
-        }),
-      );
-      setActive(plan);
-    } catch {
-      if (!signal.aborted) report("Could not check access. Retry the confirmation.");
-    } finally {
-      scope.current = undefined;
-      if (!signal.aborted) wait(false);
-    }
+  function title(s: Step) {
+    if (s.id === tree.rootId) return "Source selection";
+    const plan = workspace.pages.get(s.id)?.plan;
+    const label =
+      readContext().catalog.find((d) => d.id === s.destination)?.title ??
+      (plan &&
+        transfer.discover(plan.source).find((c) => c.destination === s.destination)
+          ?.title) ??
+      s.destination;
+    const subject =
+      s.selection.subject.kind === "listing"
+        ? s.selection.subject.symbol
+        : s.selection.subject.seriesKey;
+    const suffix = workspace.pages.get(s.id)?.separateCurrent ? " · Current data" : "";
+    return label + " · " + subject + " · " + s.selection.field + suffix;
   }
-  const catalog = readContext().catalog;
-  const label =
-    active &&
-    (catalog.find((d) => d.id === active.destination)?.title ??
-      transfer
-        .discover(entry.selection)
-        .find((c) => c.destination === active.destination)?.title);
+  if (minimized)
+    return createPortal(
+      <button ref={launcher} onClick={() => minimize(false)}>
+        Reopen investigation
+      </button>,
+      document.getElementById("workarea") ?? document.body,
+    );
+  const destination = page && {
+    entry: independent,
+    tree,
+    plan: page.plan,
+    readContext,
+  };
   return createPortal(
     <dialog
       ref={panel}
@@ -254,7 +135,8 @@ function Companion({
       aria-label="Temporary investigation"
       onCancel={(e) => {
         e.preventDefault();
-        finish();
+        if (menu) choose(undefined);
+        else finish();
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
@@ -266,58 +148,79 @@ function Companion({
           )
         ) {
           e.preventDefault();
-          finish();
+          if (menu) choose(undefined);
+          else finish();
         }
       }}
       onKeyUp={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <header>
-        <h2 ref={heading} tabIndex={-1}>
-          {label ?? "Related analyses"}
-        </h2>
-        <button type="button" onClick={finish}>
-          Return to source
-        </button>
-      </header>
-      <p>
-        {displayValue(entry.selection.subject)} · {entry.selection.field} ·{" "}
-        {displayValue(entry.selection.period)}
-      </p>
-      <p>
-        {entry.selection.stamp.source} · {entry.selection.stamp.dataset} ·{" "}
-        {entry.selection.stamp.revision}
-      </p>
-      {active ? (
-        <>
-          <OverlayContainerContext.Provider value={panel.current ?? undefined}>
-            <Destination
-              entry={native ? independent : entry}
-              plan={active}
-              tree={tree}
-              readContext={readContext}
-              close={close}
-              renderDestination={renderDestination}
-            />
-          </OverlayContainerContext.Provider>
-          <button type="button" onClick={() => setActive(undefined)}>
-            Explore source selection
-          </button>
-        </>
-      ) : (
-        <fieldset disabled={waiting}>
-          <JourneyMenu
-            source={entry.selection}
-            transfer={transfer}
-            catalog={catalog}
-            confirm={confirm}
-            cancel={finish}
+      <JourneyWorkspaceContext.Provider value={workspace}>
+        <JourneyBranchContext.Provider
+          value={(current) => {
+            workspace.park();
+            choose(current);
+          }}
+        >
+          <header>
+            <h2 tabIndex={-1}>{root ? "Related analyses" : title(step)}</h2>
+            <button
+              onClick={() => {
+                if (page) page.revisit = true;
+                workspace.park();
+                minimize(true);
+              }}
+            >
+              Minimize
+            </button>
+            <button onClick={finish}>Return to source</button>
+          </header>
+          <JourneyNavigation
+            workspace={workspace}
+            title={title}
+            change={() => choose(undefined)}
           />
-        </fieldset>
-      )}
-      {waiting && <p role="status">Checking access…</p>}
-      {message && <p role="alert">{message}</p>}
+          <p>
+            {displayValue(step.selection.subject)} · {step.selection.field} ·{" "}
+            {displayValue(step.selection.period)}
+          </p>
+          <p>
+            {step.stamp.source} · {step.stamp.dataset} · {step.stamp.revision}
+          </p>
+          {root || menu ? (
+            <fieldset disabled={admission.waiting}>
+              <JourneyMenu
+                key={step.id}
+                initial={menu?.choice}
+                source={source.selection}
+                transfer={transfer}
+                catalog={readContext().catalog}
+                confirm={admission.confirm}
+                cancel={menu ? () => choose(undefined) : finish}
+              />
+            </fieldset>
+          ) : (
+            destination && (
+              <OverlayContainerContext.Provider value={panel.current ?? undefined}>
+                <Suspense fallback={<p role="status">Opening widget…</p>}>
+                  {isNative(destination.plan.destination) ? (
+                    props.renderDestination ? (
+                      props.renderDestination(destination)
+                    ) : (
+                      <JourneyDestination key={step.id} {...destination} />
+                    )
+                  ) : (
+                    <JourneyLocal key={step.id} {...destination} />
+                  )}
+                </Suspense>
+              </OverlayContainerContext.Provider>
+            )
+          )}
+          {admission.waiting && <p role="status">Checking access…</p>}
+          {admission.message && <p role="alert">{admission.message}</p>}
+        </JourneyBranchContext.Provider>
+      </JourneyWorkspaceContext.Provider>
     </dialog>,
     document.getElementById("workarea") ?? document.body,
   );

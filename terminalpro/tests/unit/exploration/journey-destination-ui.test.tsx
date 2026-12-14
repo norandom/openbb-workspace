@@ -1,7 +1,16 @@
 import "@testing-library/jest-dom/vitest";
+import userEvent from "@testing-library/user-event";
+import { forwardRef, useEffect, useImperativeHandle } from "react";
 import { readFileSync } from "node:fs";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
-import { AllCommunityModule, ModuleRegistry } from "ag-grid-community";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  cleanup,
+  waitFor,
+} from "@testing-library/react";
+import { AllCommunityModule, getGridApi, ModuleRegistry } from "ag-grid-community";
 import { afterEach, expect, it, vi } from "vitest";
 import { mark } from "../../../../../../verification/market-monitor/tests/journey-contracts/examples";
 import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
@@ -16,6 +25,18 @@ import { useAuthStore } from "~/lib/state/auth";
 import { useAppStore } from "~/lib/state/app";
 import { useBackendConnectorStore } from "~/lib/state/backendConnector";
 
+// jsdom supplies no chart layout dimensions. Exercise the actual editor and plotted series.
+vi.mock("~/components/General/Table/Chart/echarts/EChartsHost", () => ({
+  EChartsHost: forwardRef((props: any, ref) => {
+    useImperativeHandle(ref, () => ({ navigate: vi.fn() }));
+    useEffect(() => props.onResize?.({ width: 800, height: 500 }), []);
+    return (
+      <output data-testid="projected-series">
+        {JSON.stringify(props.options.series)}
+      </output>
+    );
+  }),
+}));
 vi.unmock("ag-grid-community");
 vi.unmock("~/components/General/Table/hooks");
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -196,41 +217,39 @@ function mount(id: string, historical = false, failFirst = false) {
     },
   };
 }
-it.each([
-  income,
-  ratios,
-  price,
-  fred,
-])("renders the checked %s response with isolated native controls", async (id) => {
-  const { write, fetcher } = mount(id);
-  expect(await screen.findByRole("grid")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Open chart editor" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Inspect observations" })).toBeVisible();
-  if (id === income) {
-    fireEvent.click(screen.getByRole("button", { name: "Inspect observations" }));
-    const inspector = await screen.findByRole("dialog", {
-      name: "Observation evidence",
-    });
-    expect(inspector.closest("dialog[open]")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  }
-  fireEvent.click(screen.getByRole("button", { name: "Edit widget inputs" }));
-  if (id === income || id === ratios) {
-    fireEvent.change(screen.getByRole("combobox", { name: "Period" }), {
-      target: { value: "quarter" },
-    });
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Limit" }), {
-      target: { value: "3" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and open" }));
+it.each([income, ratios, price, fred])(
+  "renders the checked %s response with isolated native controls",
+  async (id) => {
+    const { write, fetcher } = mount(id);
     expect(await screen.findByRole("grid")).toBeVisible();
-    const actual = new URL(fetcher.mock.calls.at(-1)![0]);
-    expect(actual.searchParams.get("period")).toBe("quarter");
-    expect(actual.searchParams.get("limit")).toBe("3");
-  }
-  expect(write).not.toHaveBeenCalled();
-  expect(screen.queryByRole("button", { name: /download|export/i })).toBeNull();
-});
+    expect(screen.getByRole("button", { name: "Open chart editor" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Inspect observations" })).toBeVisible();
+    if (id === income) {
+      fireEvent.click(screen.getByRole("button", { name: "Inspect observations" }));
+      const inspector = await screen.findByRole("dialog", {
+        name: "Observation evidence",
+      });
+      expect(inspector.closest("dialog[open]")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Edit widget inputs" }));
+    if (id === income || id === ratios) {
+      fireEvent.change(screen.getByRole("combobox", { name: "Period" }), {
+        target: { value: "quarter" },
+      });
+      fireEvent.change(screen.getByRole("spinbutton", { name: "Limit" }), {
+        target: { value: "3" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Confirm and open" }));
+      expect(await screen.findByRole("grid")).toBeVisible();
+      const actual = new URL(fetcher.mock.calls.at(-1)![0]);
+      expect(actual.searchParams.get("period")).toBe("quarter");
+      expect(actual.searchParams.get("limit")).toBe("3");
+    }
+    expect(write).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /download|export/i })).toBeNull();
+  },
+);
 it("opens the document browser only in a separately authorized current view", async () => {
   const { write, fetcher } = mount(news, true);
   expect(screen.getByText(/Historical values are withheld/)).toBeVisible();
@@ -262,3 +281,304 @@ it("retries and edits the frozen listing after the monitor changes", async () =>
     fetcher.mock.calls.map(([url]) => new URL(url).searchParams.get("symbol")),
   ).toEqual(["MSFT", "MSFT", "MSFT"]);
 });
+
+it("traverses the acquired MSFT revenue editor and evidence, retains Ratios as a sibling and reviews changed receipts", async () => {
+  const { default: Session } = await import(
+    "~/components/General/Table/Chart/JourneySession"
+  );
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const origin = {
+    id: "monitor",
+    type: "table",
+    widgetId: "qopenbb_market_monitor",
+    sourceId: "installed",
+  } as const;
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  const keyboard = userEvent.setup();
+  let changed = false;
+  const fetcher = vi.fn(async (url: string) => {
+    const id = url.includes("ratios") ? ratios : income;
+    const value = response(id, String(url));
+    if (id !== income) return value;
+    const body = await value.json();
+    const meta = body.extra.results_metadata.__qopenbb_financial__;
+    meta.bounds.returned_count = 2;
+    const prior = "2024-06-30";
+    meta.statement_provenance.rows.push({
+      ...meta.statement_provenance.rows[0],
+      row_index: 1,
+      source_ordinal: 1,
+      period_end: prior,
+      fiscal_year: 2024,
+    });
+    body.results.push({ ...body.results[0], period_ending: prior, revenue: 3 });
+    if (changed) body.results[0].revenue += 1000;
+    return Response.json(body);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const opening = {
+    ...mark,
+    inputs: { period: "annual" as const, limit: 5 },
+    stamp: { ...mark.stamp, cutoff: day },
+  };
+  const entry = {
+    selection: opening,
+    focus: { kind: "heading" },
+    readOpening: () => opening,
+    source: { widget: origin.widgetId },
+    origin: { dashboard: "desk", tab: "equities", widget: "monitor" },
+    trigger: document.createElement("button"),
+    restore: vi.fn(),
+    frame: {
+      selection: { rows: [] },
+      research: { signal: new AbortController().signal, authorize: async () => true },
+    },
+  } as unknown as JourneyEntry;
+  render(
+    <WidgetContext.Provider
+      value={{ widget: origin, activeDashboardId: "desk" } as never}
+    >
+      <Session entry={entry} close={vi.fn()} />
+    </WidgetContext.Provider>,
+  );
+  async function press(name: string | RegExp) {
+    const control = await screen.findByRole("button", { name }, { timeout: 4000 });
+    control.focus();
+    await keyboard.keyboard("{Enter}");
+  }
+  async function choose(label: string) {
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: label } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await press("Confirm and open");
+  }
+  await choose("Income");
+  expect(await screen.findByText(/Historical values are withheld/)).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+  await press("Open separate current-data view");
+  await press("Explore measure");
+  await choose("chart-editor");
+  await screen.findByRole("button", { name: "Explore selected observations" });
+  await waitFor(() =>
+    expect(screen.getByTestId("projected-series")).toHaveTextContent("revenue"),
+  );
+  await press("Grouped Bar");
+  await screen.findByRole("button", { name: "Grouped Bar. Selected" });
+  const grid = await screen.findByRole("grid");
+  const api = getGridApi(grid.closest("[grid-id]")!.getAttribute("grid-id")!)!;
+  act(() =>
+    api.setFilterModel({ period: { filterType: "text", type: "equals", filter: day } }),
+  );
+  fireEvent.change(screen.getByLabelText("start"), { target: { value: "2020-01-01" } });
+  const selectedGrid = await screen.findByRole("grid");
+  const cell = await waitFor(() => {
+    const node = selectedGrid.querySelector<HTMLElement>('[row-id] [role="gridcell"]');
+    expect(node).toBeTruthy();
+    return node!;
+  });
+  fireEvent.keyDown(cell, { key: "Enter" });
+  const branch = await screen.findByRole("button", {
+    name: "Explore selected observations",
+  });
+  branch.focus();
+  screen.getByRole("dialog", { name: "Temporary investigation" }).scrollTop = 90;
+  await press("Explore selected observations");
+  await choose("dated-evidence");
+  expect(
+    await screen.findByRole("table", { name: "Selected source observations" }),
+  ).toHaveTextContent("revenue");
+  expect(
+    screen.getByRole("table", { name: "Selected source observations" }),
+  ).not.toHaveTextContent("2024-06-30");
+  await press("Back");
+  const start = await screen.findByLabelText("start");
+  expect(start).toHaveValue("2020-01-01");
+  await screen.findByRole("button", { name: "Grouped Bar. Selected" });
+  const restored = await screen.findByRole("grid");
+  const restoredApi = getGridApi(
+    restored.closest("[grid-id]")!.getAttribute("grid-id")!,
+  )!;
+  await waitFor(() =>
+    expect(restoredApi.getFilterModel()).toMatchObject({ period: { filter: day } }),
+  );
+  await waitFor(() =>
+    expect(restoredApi.getSelectedRows().map((r) => r.period)).toEqual([day]),
+  );
+  expect(
+    screen.getByRole("dialog", { name: "Temporary investigation" }).scrollTop,
+  ).toBe(90);
+  expect(
+    await screen.findByRole("button", { name: "Explore selected observations" }),
+  ).toHaveFocus();
+  const nonfirst = restored.querySelector<HTMLElement>(
+    '[role="gridcell"][col-id="instrument"]',
+  )!;
+  nonfirst.focus();
+  const row = nonfirst.closest("[row-id]")!.getAttribute("row-id");
+  await press("Minimize");
+  expect(screen.getByRole("button", { name: "Reopen investigation" })).toHaveFocus();
+  await press("Reopen investigation");
+  const gridAfterReopen = await screen.findByRole("grid");
+  await waitFor(() => {
+    const focused = document.activeElement;
+    expect(gridAfterReopen).toContainElement(focused as HTMLElement);
+    expect(focused).toHaveAttribute("col-id", "instrument");
+    expect(focused?.closest("[row-id]")).toHaveAttribute("row-id", row);
+  });
+  await press("Back");
+  await press("Explore measure");
+  await choose("ratios");
+  expect(await screen.findByRole("grid")).toBeVisible();
+  await press(/Switch to Chart editor/);
+  expect(await screen.findByLabelText("start")).toHaveValue("2020-01-01");
+  await press("Forward");
+  expect(
+    await screen.findByRole("table", { name: "Selected source observations" }),
+  ).toBeVisible();
+  changed = true;
+  await press("Back");
+  expect(await screen.findByText(/Source observations changed/)).toBeVisible();
+  expect(screen.queryByLabelText("start")).toBeNull();
+  await press("Back");
+  await press("Use reviewed observations");
+  expect(await screen.findByRole("grid")).toBeVisible();
+  await press(/Revisit Chart editor/);
+  expect(await screen.findByText(/Source observations changed/)).toBeVisible();
+  expect(screen.queryByLabelText("start")).toBeNull();
+}, 30000);
+
+it("retains a checked derived mark after Back and Minimize and branches with its proof", async () => {
+  const { default: Session } = await import(
+    "~/components/General/Table/Chart/JourneySession"
+  );
+  const { useJourneyWorkspace } = await import(
+    "~/components/General/Table/Chart/JourneyWorkspace"
+  );
+  const { createSelection } = await import("~/lib/exploration/selection");
+  const { captureRows } = await import("~/lib/exploration/journey/capture");
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  const origin = {
+    id: "monitor",
+    type: "table",
+    widgetId: "qopenbb_market_monitor",
+    sourceId: "installed",
+  } as const;
+  useAuthStore.setState({ user: { uuid: "owner", token: "test" } as never });
+  useBackendConnectorStore.setState({ apiSources: [source] });
+  useAppStore.setState({ items: { desk: { data: { widgets: [origin] } } } as never });
+  const first = mark.rows[0];
+  const refs = [first, { ...first, rowId: "prior", period: "2024-06-30" }] as const;
+  const rows = refs.map((ref, i) => ({
+    ref,
+    amount: String(i + 1),
+    sourceLink: "https://source.example/" + i,
+  }));
+  const method = { id: "difference", digest: "edition-digest" };
+  const proof = {
+    markId: "checked-difference",
+    method,
+    methodLink: "/methods",
+    inputs: rows,
+    formula: "a - b",
+    substitution: "1 - 2",
+    result: "-1",
+    check: "passed" as const,
+  };
+  const projection = createSelection({
+    revision: first.revision,
+    rows,
+    rowIds: refs.map((r) => r.rowId),
+    bindings: [{ markId: proof.markId, refs, method }],
+    derivations: [proof],
+  });
+  if (projection.status !== "ready") throw Error(projection.reason);
+  const inspected = projection.inspect({
+    kind: "inspect",
+    revision: projection.revision,
+    markId: proof.markId,
+  });
+  if (inspected.status !== "ready") throw Error(inspected.reason);
+  const captured = captureRows(
+    "mark",
+    mark.subject,
+    refs,
+    { period: "annual", limit: 5 },
+    { kind: "mark", key: proof.markId },
+  )!;
+  const entry = {
+    ...captured,
+    readOpening: () => captured.selection,
+    source: { widget: origin.widgetId },
+    origin: { dashboard: "desk", tab: "equities", widget: "monitor" },
+    trigger: document.createElement("button"),
+    restore: vi.fn(),
+    frame: {
+      selection: { ...projection, inspector: inspected },
+      research: { signal: new AbortController().signal, authorize: async () => true },
+    },
+  } as unknown as JourneyEntry;
+  function InspectDestination() {
+    const page = useJourneyWorkspace()!.page!;
+    return (
+      <output data-testid="received-mark">
+        {JSON.stringify([
+          page.plan.source.origin,
+          page.view?.inspector?.binding,
+          page.view?.inspector?.derivation,
+        ])}
+      </output>
+    );
+  }
+  render(
+    <WidgetContext.Provider
+      value={{ widget: origin, activeDashboardId: "desk" } as never}
+    >
+      <Session
+        entry={entry}
+        close={vi.fn()}
+        renderDestination={() => <InspectDestination />}
+      />
+    </WidgetContext.Provider>,
+  );
+  async function press(name: string) {
+    fireEvent.click(await screen.findByRole("button", { name }));
+  }
+  async function choose(label: string) {
+    const search = await screen.findByRole("searchbox");
+    fireEvent.change(search, { target: { value: label } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await press("Confirm and open");
+  }
+  await choose("chart-editor");
+  await press("Explore selected observations");
+  await choose("dated-evidence");
+  await screen.findByRole("table", { name: "Selected source observations" });
+  await press("Explore selected observations");
+  await choose("ratios");
+  expect(JSON.parse((await screen.findByTestId("received-mark")).textContent!)).toEqual(
+    ["mark", inspected.binding, proof],
+  );
+  await press("Back");
+  await press("Back");
+  expect(await screen.findByText("Check passed")).toBeVisible();
+  await press("Minimize");
+  await press("Reopen investigation");
+  expect(await screen.findByText("Check passed")).toBeVisible();
+  await press("Explore selected observations");
+  await choose("ratios");
+  expect(JSON.parse((await screen.findByTestId("received-mark")).textContent!)).toEqual(
+    ["mark", inspected.binding, proof],
+  );
+}, 30000);

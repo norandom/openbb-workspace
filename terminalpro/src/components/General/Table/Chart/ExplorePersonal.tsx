@@ -18,11 +18,11 @@ export type PersonalSettings = Pick<InvestigationRecipe, "origin" | "source"> & 
 };
 export const PersonalContext = createContext<PersonalSettings | undefined>(undefined);
 
-function useCapture() {
+export function useCapture() {
   const { getWidget } = useWidgetContext();
   const { gridRef } = useAgGridContext();
   return (): EditorCapture => {
-    const widget = getWidget();
+    const widget = getWidget?.();
     const storage = widget?.storage;
     const partition = storage?.[getStateKey(widget)];
     const model = partition?.chartModel ?? storage?.chartModel;

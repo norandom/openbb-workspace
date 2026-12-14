@@ -1,18 +1,22 @@
 import { useMemo, useRef, useState } from "react";
 import { WidgetContext } from "~/components/Widget.context";
 import { WidgetTransactionContext } from "~/components/WidgetTransaction.context";
-import { useWidgetUpdates } from "~/components/widgetSync/useWidgetUpdates";
-import ObservationInspector from "~/components/Widgets/CompanyResearch/ObservationInspector";
 import CompanyDocuments from "~/components/Widgets/CompanyDocuments/CompanyDocuments";
+import ObservationInspector from "~/components/Widgets/CompanyResearch/ObservationInspector";
 import { processAgGridTableData } from "~/components/Widgets/dataProcessors";
+import { useWidgetUpdates } from "~/components/widgetSync/useWidgetUpdates";
 import { useShallowThemeStore } from "~/lib/state/theme";
 import { AgGridProvider, Table } from "../hooks/useTableContext";
 import { ExploreTable } from "./ExploreTable";
 import type { DestinationBinding } from "./journeyAcquisition";
 import type { DestinationReceipt } from "./journeyResponse";
 
-type Props = { binding: DestinationBinding; receipt: DestinationReceipt };
-export function JourneyWidget({ binding, receipt }: Props) {
+type Props = {
+  binding: DestinationBinding;
+  receipt: DestinationReceipt;
+  onChart?: () => void;
+};
+export function JourneyWidget({ binding, receipt, onChart }: Props) {
   const initial = binding.widget;
   const owner = useWidgetUpdates({
     props: { uuid: initial.id, contextOverride: { widget: initial } },
@@ -41,7 +45,7 @@ export function JourneyWidget({ binding, receipt }: Props) {
             contextKey={receipt.revision}
           />
         ) : (
-          <JourneyGrid receipt={receipt} binding={binding} />
+          <JourneyGrid receipt={receipt} binding={binding} onChart={onChart} />
         )}
       </WidgetTransactionContext.Provider>
     </WidgetContext.Provider>
@@ -50,6 +54,7 @@ export function JourneyWidget({ binding, receipt }: Props) {
 function JourneyGrid({
   receipt,
   binding,
+  onChart,
 }: Props & { receipt: Extract<DestinationReceipt, { status: "numeric" }> }) {
   const [chart, setChart] = useState(false);
   const decimalDigits = useShallowThemeStore((state) => state.decimalDigits);
@@ -64,7 +69,11 @@ function JourneyGrid({
   );
   return (
     <>
-      <button type="button" aria-expanded={chart} onClick={() => setChart(!chart)}>
+      <button
+        type="button"
+        aria-expanded={chart}
+        onClick={onChart ?? (() => setChart(!chart))}
+      >
         {chart ? "Close chart editor" : "Open chart editor"}
       </button>
       <ObservationInspector
@@ -77,7 +86,11 @@ function JourneyGrid({
       />
       {chart && <ExploreTable selection={receipt.view} />}
       <Table>
-        <div aria-label={binding.widget.name} style={{ height: 320 }}>
+        <div
+          data-journey-grid={binding.widget.id}
+          aria-label={binding.widget.name}
+          style={{ height: 320 }}
+        >
           <AgGridProvider
             rowData={rowData}
             columnDefs={columnDefs}

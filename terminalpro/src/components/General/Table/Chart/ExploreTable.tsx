@@ -9,9 +9,9 @@ import {
   useRef,
   useState,
 } from "react";
-import type { WidgetT } from "~/components/types";
 import { useWidgetContext, WidgetContext } from "~/components/Widget.context";
 import { WidgetTransactionContext } from "~/components/WidgetTransaction.context";
+import type { WidgetT } from "~/components/types";
 import { useWidgetUpdates } from "~/components/widgetSync/useWidgetUpdates";
 import type { SelectionView } from "~/lib/exploration/selection";
 import { AgGridProvider, Table, useAgGridContext } from "../hooks/useTableContext";
@@ -21,6 +21,8 @@ import { ExploreLinkContext, useExploreLinks } from "./ExploreLinks";
 import { ExplorePanels } from "./ExplorePanels";
 import { PersonalContext, SavePersonal } from "./ExplorePersonal";
 import { ResearchActions } from "./ExploreResearch";
+import { JourneyEditorActions, useJourneyInitial } from "./JourneyEditor";
+import { useJourneyWorkspace } from "./JourneyWorkspace";
 import { projectExploreTable } from "./exploreProjection";
 
 const tableProps = {
@@ -91,7 +93,9 @@ function useExploreWidget(
   initialFamily: "line" | "groupedColumn",
 ) {
   const uuid = useId();
-  const saved = useContext(PersonalContext)?.initial;
+  const initialJourney = useJourneyInitial();
+  const personal = useContext(PersonalContext)?.initial;
+  const saved = initialJourney ?? personal;
   const [initial] = useState<WidgetT>(() => ({
     id: uuid,
     name: "Exploration",
@@ -163,7 +167,9 @@ function ExploreSession({
     [selection.rows],
   );
   const { context, transactions } = useExploreWidget(initialColumns, initialFamily);
-  const saved = useContext(PersonalContext)?.initial;
+  const initialJourney = useJourneyInitial();
+  const personal = useContext(PersonalContext)?.initial;
+  const saved = initialJourney ?? personal;
   return (
     <WidgetContext.Provider value={context}>
       <WidgetTransactionContext.Provider value={transactions}>
@@ -190,9 +196,14 @@ function ExplorePanes({
   selection: SelectionView;
   resetControl: ReactNode;
 } & Pick<ReturnType<typeof projectExploreTable>, "rowData" | "columnDefs">) {
-  const savedFilters = useContext(PersonalContext)?.initial?.filters;
-  const links = useExploreLinks(selection);
-  const { gridRef, gridState } = useAgGridContext();
+  const personal = useContext(PersonalContext)?.initial;
+  const savedFilters = (useJourneyInitial() ?? personal)?.filters;
+  const journey = useJourneyWorkspace();
+  const initialKeys = useRef(journey?.step.snapshot.selectedKeys);
+  const inheritedMark =
+    journey?.page?.markSelected ?? journey?.step.selection.origin === "mark";
+  const links = useExploreLinks(selection, inheritedMark);
+  const { gridRef, gridState, updateAgGrid } = useAgGridContext();
   useLayoutEffect(() => {
     const api = gridRef.current?.api;
     if (!api || api.isDestroyed() || !gridState?.gridReady) return;
@@ -212,6 +223,7 @@ function ExplorePanes({
           excluded
         </span>
         {resetControl}
+        {journey && <JourneyEditorActions links={links} />}
         <SavePersonal selection={selection} />
         <ResearchActions
           key={JSON.stringify([links.view.revision, links.inspection?.binding.markId])}
@@ -229,12 +241,23 @@ function ExplorePanes({
           <>
             <h3>Source observations</h3>
             <div
+              data-journey-grid={journey?.step.id}
               className="explore-grid"
-              style={{ flexBasis: 105 + Math.min(links.view.included, 30) * 32 }}
+              style={{
+                flexBasis: 105 + Math.min(links.view.included, 30) * 32,
+              }}
             >
               <AgGridProvider
+                onFirstDataRendered={
+                  journey
+                    ? () => updateAgGrid({ displayRevision: (n) => (n ?? 0) + 1 })
+                    : undefined
+                }
                 onGridReady={({ api }) => {
                   if (savedFilters) api.setFilterModel(savedFilters);
+                  const keys = initialKeys.current;
+                  if (!selection.inspector && keys?.length === 1)
+                    links.selectRow(links.view, keys[0]);
                 }}
                 rowData={rowData}
                 columnDefs={columnDefs}

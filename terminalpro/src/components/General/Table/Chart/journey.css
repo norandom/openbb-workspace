@@ -55,3 +55,9 @@
   text-align: end;
   overflow-wrap: anywhere;
 }
+.qopenbb-journey:has(.qopenbb-explore) {
+  width: min(76rem, 100vw);
+}
+.qopenbb-journey .qopenbb-explore-panes {
+  min-height: min(46rem, 80dvh);
+}

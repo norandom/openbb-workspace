@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
+import { useJourneyWorkspace } from "./JourneyWorkspace";
 import { ResearchStoryChart } from "~/components/Widgets/ResearchStoryChart";
 import { DatedEvidence } from "~/components/Widgets/ResearchStoryEvidence";
 import { seriesKey } from "~/lib/exploration/alignment";
@@ -65,13 +66,31 @@ function Chart({
 }: Omit<Props, "widget"> & {
   projection: Extract<ResearchChartProjection, { status: "ready" }>;
 }) {
+  const workspace = useJourneyWorkspace();
+  const saved =
+    workspace?.step.destination === "research-chart"
+      ? workspace.step.snapshot
+      : undefined;
   const [config, setConfig] = useState({
-    chart_type: "line" as "line" | "bar",
+    chart_type: (saved?.chart === "groupedColumn" ? "bar" : "line") as "line" | "bar",
     x_axis: "date" as const,
     y_axis: projection.axis,
-    series: projection.series.map(({ id }) => id),
+    series: projection.series
+      .map(({ id }) => id)
+      .filter((id) => !saved?.chart || saved.axes.y.includes(id)),
   });
   const selected = rows.filter(({ ref }) => config.series.includes(seriesKey(ref)));
+  useLayoutEffect(() => {
+    if (!workspace || !saved) return;
+    workspace.capture.current = () => ({
+      chart: config.chart_type === "bar" ? "groupedColumn" : "line",
+      axes: { x: config.x_axis, y: config.series },
+      selectedKeys: selected.map((r) => r.ref.rowId),
+    });
+    return () => {
+      workspace.capture.current = undefined;
+    };
+  });
   return (
     <>
       <ResearchStoryChart

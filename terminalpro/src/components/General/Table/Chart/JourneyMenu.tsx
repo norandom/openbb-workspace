@@ -11,15 +11,25 @@ import { JourneyPreview } from "./JourneyPreview";
 export type Planner = ReturnType<typeof createTransfer>;
 type Props = {
   source: Selection;
+  initial?: Choice["destination"];
   transfer: Planner;
   catalog: readonly Definition[];
   confirm: (plan: ConfirmedPlan) => void;
   cancel: () => void;
 };
 
-export function JourneyMenu({ source, transfer, catalog, confirm, cancel }: Props) {
+export function JourneyMenu({
+  source,
+  transfer,
+  catalog,
+  confirm,
+  cancel,
+  initial,
+}: Props) {
   const [query, search] = useState("");
-  const [choice, choose] = useState<Choice>();
+  const [choice, choose] = useState<Choice | undefined>(() =>
+    transfer.discover(source).find((c) => c.destination === initial),
+  );
   const input = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     if (!choice) input.current?.focus();
