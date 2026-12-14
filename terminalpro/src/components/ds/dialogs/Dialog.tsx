@@ -9,8 +9,10 @@ const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 
+export const OverlayContainerContext = React.createContext<HTMLElement | undefined>(undefined);
+
 const DialogPortal = ({ ...props }: DialogPrimitive.DialogPortalProps) => (
-  <DialogPrimitive.Portal {...props} />
+  <DialogPrimitive.Portal container={React.useContext(OverlayContainerContext)} {...props} />
 );
 DialogPortal.displayName = DialogPrimitive.Portal.displayName;
 

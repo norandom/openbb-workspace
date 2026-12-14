@@ -11,6 +11,8 @@ import { createParamDefs } from "~/lib/utils/widgetParams";
 import { createSelection } from "~/lib/exploration/selection";
 import { JourneyHost } from "~/components/General/Table/Chart/JourneyHost";
 import { ExploreEntry } from "~/components/General/Table/Chart/ExploreEntry";
+import type { ResearchAccess } from "~/lib/exploration/research";
+import type { Selection } from "~/lib/exploration/journey/types";
 import type { JourneyDestinationProps } from "~/components/General/Table/Chart/JourneyHost";
 import { SlotContext, Surface } from "~/components/Widgets/Monitor/Surface";
 import type { MonitorSlot } from "~/lib/monitor/slot";
@@ -102,7 +104,15 @@ const view = createSelection({
   rowIds: [ref.rowId],
   bindings: [],
 });
-function MountedMonitor({ restore }: { restore: () => void }) {
+function MountedMonitor({
+  restore,
+  research,
+  selection = watchlist,
+}: {
+  restore: () => void;
+  research?: ResearchAccess;
+  selection?: Selection;
+}) {
   if (view.status !== "ready") throw Error(view.reason);
   const slot = {
     active: {
@@ -140,7 +150,7 @@ function MountedMonitor({ restore }: { restore: () => void }) {
               title: "Explore MSFT",
               selection: view,
               cutoff: ref.period,
-              research: {
+              research: research ?? {
                 signal: new AbortController().signal,
                 authorize: async () => true,
               },
@@ -154,7 +164,7 @@ function MountedMonitor({ restore }: { restore: () => void }) {
               end: ref.period,
               cutoff: ref.period,
             }}
-            capture={{ selection: watchlist, focus: { kind: "row", key: symbol } }}
+            capture={{ selection, focus: { kind: "row", key: symbol } }}
             captureReturn={() => restore}
           />
         }
@@ -255,4 +265,45 @@ it("hides unlisted shared destinations, explains denied and incompatible choices
     }),
   );
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("checks the live opening at admission and keeps a separately authorized branch across origin edition changes", async () => {
+  install();
+  const original = new AbortController();
+  const child = new AbortController();
+  const access = {
+    signal: original.signal,
+    authorize: async () => true,
+    independent: () => ({ signal: child.signal, authorize: async () => true }),
+  };
+  const user = userEvent.setup();
+  const renderDestination = vi.fn(({ entry }: JourneyDestinationProps) => (
+    <p>
+      {entry.frame.research.signal === child.signal
+        ? "Admitted frozen branch"
+        : "Unbound branch"}
+    </p>
+  ));
+  const display = (selection: Selection) => (
+    <JourneyHost renderDestination={renderDestination}>
+      <MountedMonitor restore={() => {}} research={access} selection={selection} />
+    </JourneyHost>
+  );
+  const host = render(display(watchlist));
+  await user.click(screen.getByRole("button", { name: "Explore selected row" }));
+  await user.type(await screen.findByRole("searchbox"), "income{Enter}");
+  await user.type(screen.getByRole("spinbutton", { name: "Limit" }), "5");
+  host.rerender(
+    display({ ...watchlist, stamp: { ...watchlist.stamp, revision: "replacement" } }),
+  );
+  await user.click(screen.getByRole("button", { name: "Confirm and open" }));
+  expect(await screen.findByText(/The plan changed/)).toBeVisible();
+  expect(renderDestination).not.toHaveBeenCalled();
+  host.rerender(display(watchlist));
+  await user.click(screen.getByRole("button", { name: "Confirm and open" }));
+  expect(await screen.findByText("Admitted frozen branch")).toBeVisible();
+  act(() => original.abort());
+  expect(screen.getByText("Admitted frozen branch")).toBeVisible();
+  act(() => child.abort());
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

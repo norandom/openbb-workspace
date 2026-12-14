@@ -257,7 +257,8 @@ function useGrant(evidence: FinancialEvidence | undefined) {
     set(undefined);
     if (!evidence || !user?.token) return;
     const scope = new AbortController();
-    const access: ResearchAccess = {
+    const access = (scope:AbortController):ResearchAccess => ({
+      independent:access,
       signal: scope.signal,
       authorize: async (_, rows, signal) => {
         if (
@@ -278,8 +279,8 @@ function useGrant(evidence: FinancialEvidence | undefined) {
           !!widgets?.some((w) => w.id === uuid && String(w.widgetId) === FRED_WIDGET)
         );
       },
-    };
-    set({ evidence, access });
+    });
+    set({ evidence, access:access(scope) });
     return () => scope.abort();
   }, [evidence, user, tabId, uuid]);
   return grant?.evidence === evidence ? grant?.access : undefined;

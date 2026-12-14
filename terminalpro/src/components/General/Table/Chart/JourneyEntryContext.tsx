@@ -4,6 +4,7 @@ import type { InvestigationRecipe, RecipeSource } from "~/lib/exploration/recipe
 import type { ExploreFrame } from "./ExploreEntry";
 
 export interface JourneyEntry extends Capture {
+  readOpening: () => Capture["selection"] | undefined;
   frame: ExploreFrame;
   source: RecipeSource;
   origin: InvestigationRecipe["origin"];

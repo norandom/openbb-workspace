@@ -120,6 +120,7 @@ export function monitorAccess(
   scope: AbortController,
 ): ResearchAccess {
   return {
+    independent: branch => monitorAccess(opening, role, branch),
     signal: scope.signal,
     async authorize(_widget, rows, caller) {
       if (!rows.length || rows.some((r) => !isEqual(r, opening.index.get(r.ref.rowId))))

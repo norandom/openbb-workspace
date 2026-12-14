@@ -1,4 +1,15 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { OverlayContainerContext } from "~/components/ds/dialogs/Dialog";
+import isEqual from "lodash.isequal";
+import { isNative } from "~/lib/exploration/journey/mappings";
 import { createPortal } from "react-dom";
 import {
   activeStep,
@@ -16,6 +27,10 @@ import { displayValue } from "./JourneyPreview";
 import { useJourneyLibrary } from "./JourneyLibrary";
 import { useExploreAccess } from "./useExploreAccess";
 import "./journey.css";
+
+const JourneyDestination = lazy(() =>
+  import("./JourneyDestination").then((m) => ({ default: m.JourneyDestination })),
+);
 
 type Props = {
   entry: JourneyEntry;
@@ -77,21 +92,35 @@ function Destination({
     );
   if (renderDestination) return <>{renderDestination({ entry, plan, ...rest })}</>;
   return (
-    <section aria-label="Confirmed destination">
-      <p>Transfer confirmed · {displayValue(plan.subject)}</p>
-      <p>
-        {Object.entries(plan.inputs)
-          .map(([k, v]) => k + " " + displayValue(v))
-          .join(" · ")}
-      </p>
-    </section>
+    <Suspense fallback={<p role="status">Opening widget…</p>}>
+      <JourneyDestination
+        key={rest.tree.activeId}
+        {...rest}
+        entry={entry}
+        plan={plan}
+      />
+    </Suspense>
   );
 }
 
 export default function JourneySession(props: Props) {
-  const { entry, close } = props;
-  const allowed = useExploreAccess(entry.frame.research, close);
-  const readContext = useJourneyLibrary(entry);
+  const { entry } = props;
+  const [independent, setIndependent] = useState<JourneyEntry>();
+  useLayoutEffect(() => {
+    const scope = new AbortController();
+    const research = entry.frame.research.independent?.(scope) ?? entry.frame.research;
+    setIndependent({ ...entry, frame: { ...entry.frame, research } });
+    return () => scope.abort();
+  }, [entry]);
+  return independent ? (
+    <AuthorizedSession {...props} independent={independent} />
+  ) : null;
+}
+
+function AuthorizedSession(props: Props & { independent: JourneyEntry }) {
+  const { independent, close } = props;
+  const allowed = useExploreAccess(independent.frame.research, close);
+  const readContext = useJourneyLibrary(independent);
   const context = readContext();
   useLayoutEffect(() => {
     if (!context.accessRevision) close();
@@ -105,10 +134,23 @@ function Companion({
   close,
   readContext,
   renderDestination,
-}: Props & Pick<JourneyDestinationProps, "readContext">) {
+  independent,
+}: Props &
+  Pick<JourneyDestinationProps, "readContext"> & { independent: JourneyEntry }) {
   const transfer = useMemo(() => createTransfer(readContext), [readContext]);
   const [tree, setTree] = useState(() => openingTree(entry));
   const [active, setActive] = useState<ConfirmedPlan>();
+  const native = !!active && isNative(active.destination);
+  useLayoutEffect(() => {
+    if (native) return;
+    const signal = entry.frame.research.signal;
+    if (signal.aborted) {
+      close();
+      return;
+    }
+    signal.addEventListener("abort", close);
+    return () => signal.removeEventListener("abort", close);
+  }, [native, entry, close]);
   const [message, report] = useState("");
   const [waiting, wait] = useState(false);
   const scope = useRef<AbortController>();
@@ -155,6 +197,7 @@ function Companion({
       }
       const catalog = readContext();
       if (
+        !isEqual(entry.readOpening(), plan.source) ||
         catalog.accessRevision !== plan.accessRevision ||
         (plan.definitionRevision !== null &&
           !catalog.catalog.some(
@@ -215,7 +258,13 @@ function Companion({
       }}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === "Escape") {
+        if (
+          e.key === "Escape" &&
+          !(
+            e.target instanceof Element &&
+            e.target.closest('[role="dialog"], [role="listbox"]')
+          )
+        ) {
           e.preventDefault();
           finish();
         }
@@ -242,14 +291,16 @@ function Companion({
       </p>
       {active ? (
         <>
-          <Destination
-            entry={entry}
-            plan={active}
-            tree={tree}
-            readContext={readContext}
-            close={close}
-            renderDestination={renderDestination}
-          />
+          <OverlayContainerContext.Provider value={panel.current ?? undefined}>
+            <Destination
+              entry={native ? independent : entry}
+              plan={active}
+              tree={tree}
+              readContext={readContext}
+              close={close}
+              renderDestination={renderDestination}
+            />
+          </OverlayContainerContext.Provider>
           <button type="button" onClick={() => setActive(undefined)}>
             Explore source selection
           </button>

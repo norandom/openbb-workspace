@@ -31,6 +31,7 @@ type Props = {
   confirm: (plan: ConfirmedPlan) => void;
   back: () => void;
   cancel: () => void;
+  initialEdits?: Inputs;
 };
 type EditProps = {
   plan: Plan;
@@ -93,6 +94,17 @@ function Controls({ plan, definition, edits, edit }: EditProps) {
         if (!parameter) return null;
         const label = key.charAt(0).toUpperCase() + key.slice(1);
         const value = edits[key as keyof Inputs] ?? plan.inputs[key as keyof Inputs];
+        if (parameter.type === "boolean")
+          return (
+            <label key={key}>
+              {label}
+              <input
+                type="checkbox"
+                checked={value === true}
+                onChange={(event) => edit({ ...edits, [key]: event.target.checked })}
+              />
+            </label>
+          );
         return (
           <label key={key}>
             {label}
@@ -145,9 +157,12 @@ export function JourneyPreview({
   confirm,
   back,
   cancel,
+  initialEdits = {},
 }: Props) {
-  const [edits, setEdits] = useState<Inputs>({});
-  const [result, preview] = useState(() => transfer.preview(source, choice, {}));
+  const [edits, setEdits] = useState<Inputs>(initialEdits);
+  const [result, preview] = useState(() =>
+    transfer.preview(source, choice, initialEdits),
+  );
   const [initial] = useState(result);
   const [message, report] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);

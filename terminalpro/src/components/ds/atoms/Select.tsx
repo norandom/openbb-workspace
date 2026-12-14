@@ -1,3 +1,4 @@
+import { OverlayContainerContext } from "../dialogs/Dialog";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import { cva, type VariantProps } from "class-variance-authority";
 import React from "react";
@@ -111,7 +112,7 @@ const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   SelectContentProps
 >(({ className, children, position = "popper", viewportClassName, ...props }, ref) => (
-  <SelectPrimitive.Portal>
+  <SelectPrimitive.Portal container={React.useContext(OverlayContainerContext)}>
     <SelectPrimitive.Content
       ref={ref}
       className={cn(SelectContentVariants({ position }), "space-y-0 p-0", className)}

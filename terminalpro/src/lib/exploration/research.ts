@@ -9,6 +9,7 @@ export type ResearchWidget = keyof typeof researchWidgets;
 
 /** The adapter invalidates its opening grant on expiry, edition change or loss of access. */
 export type ResearchAccess = {
+  independent?: (scope: AbortController) => ResearchAccess;
   signal: AbortSignal;
   authorize: (
     widget: ResearchWidget,

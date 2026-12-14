@@ -217,6 +217,8 @@ export function ExploreEntry({
   captureReturn,
   label = "Explore",
 }: Entry) {
+  const latestCapture = useRef(capture);
+  latestCapture.current = capture;
   const launch = useContext(JourneyEntryContext);
   const saved = useSaved(savedTarget);
   const replay = usePersonalReplay();
@@ -248,6 +250,7 @@ export function ExploreEntry({
         launch({
           ...capture,
           ...scoped,
+          readOpening: () => latestCapture.current?.selection,
           origin,
           trigger: button,
           restore: () => {

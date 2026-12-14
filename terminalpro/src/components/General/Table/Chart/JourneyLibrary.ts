@@ -20,10 +20,15 @@ const localAccess = {
 
 export function useJourneyLibrary(entry: JourneyEntry) {
   const context = useWidgetContext();
+  const grant = useRef({ key: "", revision: 0 });
   const owner = useRef(useAuthStore.getState().user);
   const { activeDashboardId, isShared, isPreview, widget } = context;
   const { sourceId } = widget;
   const readContext = useCallback((): TransferContext => {
+    const deny = () => {
+      grant.current.key = "";
+      return denied;
+    };
     const { user } = useAuthStore.getState();
     if (
       !owner.current ||
@@ -34,7 +39,7 @@ export function useJourneyLibrary(entry: JourneyEntry) {
       entry.frame.research.signal.aborted ||
       activeDashboardId !== entry.origin.dashboard
     )
-      return denied;
+      return deny();
     const dashboard = isShared
       ? useSharedAppStore.getState().sharedItems?.[activeDashboardId]
       : useAppStore.getState().items?.[activeDashboardId];
@@ -47,10 +52,11 @@ export function useJourneyLibrary(entry: JourneyEntry) {
       mounted.sourceId !== sourceId ||
       source?.id !== sourceId ||
       !source.widgets?.[entry.source.widget] ||
+      source.widgets[entry.source.widget].disabled ||
       source.status === "error" ||
       source.status === "pending"
     )
-      return denied;
+      return deny();
     const restricted = isShared || source.isSharedSource || mounted.isSharedWidget;
     const permissions = usePermissionsStore.getState();
     const backend = permissions.permissions.backends.find((b) => b.uuid === sourceId);
@@ -59,7 +65,7 @@ export function useJourneyLibrary(entry: JourneyEntry) {
       (backend?.access !== "access" ||
         !permissions.hasAccess(sourceId, entry.source.widget))
     )
-      return denied;
+      return deny();
     const catalog = installedCatalog(source, (id) =>
       restricted
         ? {
@@ -68,14 +74,19 @@ export function useJourneyLibrary(entry: JourneyEntry) {
           }
         : allowed,
     );
-    const accessRevision = JSON.stringify([
+    const key = JSON.stringify([
       user.uuid,
       sourceId,
+      source.url,
+      source.endpointHeaders,
       source.updatedDate,
       !!restricted,
       catalog.map((d) => [d.id, d.available]),
     ]);
-    return { catalog, localAccess, accessRevision };
+    // Regranting access starts a new scope even if the same credentials or URL return.
+    if (key !== grant.current.key)
+      grant.current = { key, revision: grant.current.revision + 1 };
+    return { catalog, localAccess, accessRevision: String(grant.current.revision) };
   }, [entry, activeDashboardId, isPreview, isShared, sourceId]);
   const revision = useCallback(() => JSON.stringify(readContext()), [readContext]);
   useSyncExternalStore(subscribeStoryAccess, revision);

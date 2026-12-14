@@ -19,7 +19,7 @@ export type { CalendarField } from "./evidence";
 type RowTokens = Partial<Record<CalendarField, string>>;
 export type CalendarTokens = Readonly<Record<number, RowTokens>>;
 
-const installedFailures = {
+export const installedFailures = {
   authentication: [502, false], entitlement: [502, false], throttling: [400, true],
   timeout: [400, true], invalid_parameters: [422, false], invalid_response: [502, false],
   upstream: [400, false], internal_error: [500, false],
@@ -282,4 +282,15 @@ export function createEventsDocumentsReader(access: EventsDocumentsAccess, valid
     }
   }
   return read as Read<KnownEvidence>;
+}
+
+// An isolated widget supplies its own checked transport and the identical installed news contract.
+export function readNewsBody(parameters: Query<"news">["parameters"], body: string) {
+  const { dataset, route } = eventsDocumentsBindings.news;
+  const scope: Scope<"news"> = { provider: "fmp", generation: 1, dataset, route, query: { slot: "news", parameters } };
+  if (!boundParameters(scope)) return;
+  const receipt = successReceipt(scope, body);
+  if ("code" in receipt) return;
+  const { evidence, providerRetrievedAt } = receipt;
+  return { scope, evidence, providerRetrievedAt, status: evidence.originalRows.length ? "success" : "empty", httpStatus: 200 } as const;
 }

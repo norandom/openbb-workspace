@@ -77,7 +77,8 @@ function useGrant(kind: string, rows: readonly SourceRow[]) {
     const scope = new AbortController();
     const originals: SourceRow[] = JSON.parse(edition);
     const index = new Map(originals.map((row) => [row.ref.rowId, row]));
-    set({
+    const access = (scope: AbortController): ResearchAccess => ({
+      independent: access,
       signal: scope.signal,
       async authorize(_, selected, signal) {
         if (
@@ -97,6 +98,7 @@ function useGrant(kind: string, rows: readonly SourceRow[]) {
         return !scope.signal.aborted && !signal.aborted;
       },
     });
+    set(access(scope));
     return () => scope.abort();
   }, [allowed, owner, edition, dashboard, id, sourceId, kind]);
   return allowed && !grant?.signal.aborted ? grant : undefined;
